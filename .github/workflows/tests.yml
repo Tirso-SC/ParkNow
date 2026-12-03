@@ -22,4 +22,6 @@ jobs:
           cache: maven
 
       - name: Ejecutar tests
+        env:
+          DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
         run: mvn test

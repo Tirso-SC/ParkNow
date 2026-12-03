@@ -30,3 +30,42 @@
 
 
 ---
+
+## 🚀 Cómo ejecutarlo
+
+### Usuarios: solo el cliente
+1. Instala **Java 17 o superior** (por ejemplo, [Eclipse Temurin](https://adoptium.net/)).
+2. Descarga `ejecutables/client_isw.jar` y ábrelo con doble clic o con `java -jar client_isw.jar`.
+
+El cliente se conecta al servidor de ParkNow en AWS. No hace falta instalar nada más.
+
+### Equipo: servidor en AWS (EC2)
+El servidor (`server_isw.jar`) escucha en el puerto **8081** y es el único que se conecta a PostgreSQL. La contraseña de la base de datos **no** está en el código: se pasa con la variable de entorno `DB_PASSWORD`.
+
+```bash
+mvn package -DskipTests                   # genera target/server_isw.jar y target/client_isw.jar
+docker build -t parknow-server .
+docker run -d -p 8081:8081 -e DB_PASSWORD=... --restart unless-stopped --name parknow parknow-server
+```
+
+En el Security Group de la EC2 tienen que estar abiertos el puerto **8081** (para cualquier IP, para los clientes) y el **5432** (para el servidor y para quien ejecute los tests).
+
+### Configuración
+Los valores por defecto están en `src/main/resources/properties.xml`. Se pueden sobrescribir sin recompilar, de menor a mayor prioridad:
+
+| Clave             | Variable de entorno | Para qué sirve                        |
+|-------------------|---------------------|---------------------------------------|
+| `host`            | `PARKNOW_HOST`      | Dirección del servidor (cliente)      |
+| `port`            | `PARKNOW_PORT`      | Puerto del servidor                   |
+| `ddbb.connection` | `DB_URL`            | URL JDBC de PostgreSQL (servidor)     |
+| `ddbb.user`       | `DB_USER`           | Usuario de la base de datos           |
+| `ddbb.password`   | `DB_PASSWORD`       | Contraseña de la base de datos        |
+
+1. Un fichero `parknow.properties` en la carpeta desde la que se ejecuta el jar (por ejemplo, `host=127.0.0.1`).
+2. La variable de entorno de la tabla.
+3. Una propiedad de sistema: `java -Dhost=127.0.0.1 -jar client_isw.jar`.
+
+Para desarrollar en local: arranca el servidor con `DB_PASSWORD` definida y el cliente con `-Dhost=127.0.0.1`.
+
+### Tests y CI
+Los tests que usan la base de datos necesitan `DB_PASSWORD`. En GitHub Actions se lee del secreto `DB_PASSWORD` del repositorio y en Jenkins de la credencial `parknow-db-password` (tipo *Secret text*).
