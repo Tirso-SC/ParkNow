@@ -238,6 +238,88 @@ public class CustomerDAO {
         return coches;
     }
 
+    // ---------- Recuperar contraseña ----------
+
+    // Busca el usuario que tiene ese correo. Devuelve null si no hay ninguno
+    public Customer buscarPorEmail(String email) {
+        Connection con = ConnectionDAO.getInstance().getConnection();
+        Customer cu = null;
+        String consulta = "SELECT id, nombre, email FROM public.usuarios WHERE email = ?";
+
+        try (PreparedStatement pst = con.prepareStatement(consulta)) {
+            pst.setString(1, email);
+
+            try (ResultSet rs = pst.executeQuery()) {
+                if (rs.next()) {
+                    cu = new Customer(rs.getString("id"), rs.getString("nombre"), rs.getString("email"));
+                }
+            }
+        } catch (SQLException ex) {
+            throw new IllegalStateException("No se pudo buscar el usuario con el email " + email, ex);
+        }
+        return cu;
+    }
+
+    // Guarda un código de recuperación nuevo para el usuario, que caduca a los 15 minutos.
+    // La hora de caducidad la calcula la base de datos para no depender de la hora del servidor
+    public boolean guardarCodigo(int idUsuario, String codigo) {
+        Connection con = ConnectionDAO.getInstance().getConnection();
+        String sql = "INSERT INTO public.codigos_recuperacion (id_usuario, codigo, fecha_caducidad, usado) " +
+                "VALUES (?, ?, CURRENT_TIMESTAMP + INTERVAL '15 minutes', false)";
+
+        try (PreparedStatement pst = con.prepareStatement(sql)) {
+            pst.setInt(1, idUsuario);
+            pst.setString(2, codigo);
+            return pst.executeUpdate() > 0;
+        } catch (SQLException ex) {
+            ex.printStackTrace();
+            return false;
+        }
+    }
+
+    // Comprueba que el código es de ese correo, que no ha caducado y que no se ha usado ya
+    public boolean comprobarCodigo(String email, String codigo) {
+        Connection con = ConnectionDAO.getInstance().getConnection();
+        String consulta = "SELECT c.id FROM public.codigos_recuperacion c " +
+                "JOIN public.usuarios u ON u.id = c.id_usuario " +
+                "WHERE u.email = ? AND c.codigo = ? AND c.usado = false " +
+                "AND c.fecha_caducidad > CURRENT_TIMESTAMP";
+
+        try (PreparedStatement pst = con.prepareStatement(consulta)) {
+            pst.setString(1, email);
+            pst.setString(2, codigo);
+
+            try (ResultSet rs = pst.executeQuery()) {
+                return rs.next();
+            }
+        } catch (SQLException ex) {
+            throw new IllegalStateException("No se pudo comprobar el código del email " + email, ex);
+        }
+    }
+
+    // Guarda el hash de la contraseña nueva y marca como usados los códigos del usuario,
+    // para que el mismo código no se pueda volver a utilizar
+    public boolean cambiarContrasena(String email, String passwordHash) {
+        Connection con = ConnectionDAO.getInstance().getConnection();
+        String sqlContrasena = "UPDATE public.usuarios SET contrasena = ? WHERE email = ?";
+        String sqlCodigos = "UPDATE public.codigos_recuperacion SET usado = true " +
+                "WHERE usado = false AND id_usuario = (SELECT id FROM public.usuarios WHERE email = ?)";
+
+        try (PreparedStatement pstContrasena = con.prepareStatement(sqlContrasena);
+             PreparedStatement pstCodigos = con.prepareStatement(sqlCodigos)) {
+            pstContrasena.setString(1, passwordHash);
+            pstContrasena.setString(2, email);
+            boolean cambiada = pstContrasena.executeUpdate() > 0;
+
+            pstCodigos.setString(1, email);
+            pstCodigos.executeUpdate();
+            return cambiada;
+        } catch (SQLException ex) {
+            ex.printStackTrace();
+            return false;
+        }
+    }
+
     public static void main(String[] args) {
         CustomerDAO customerDAO = new CustomerDAO();
         ArrayList<Customer> lista = new ArrayList<>();
