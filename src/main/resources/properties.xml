@@ -7,6 +7,4 @@
 	<entry key="ddbb.password">IngSoftGrupo_2</entry>
 	<entry key="host">127.0.0.1</entry>	
 	<entry key="port">8081</entry>		
-	<entry key="mail.usuario"></entry>
-	<entry key="mail.password"></entry>
 </properties>
