@@ -97,6 +97,33 @@ public class SocketServer extends Thread {
                         mensajeOut.setSession(session);
                         objectOutputStream.writeObject(mensajeOut);
                         break;
+
+                    case "/recuperar":
+                        String emailRecuperar = (String) session.get("email");
+                        customerControler = new CustomerControler();
+                        String errorRecuperar = customerControler.recuperarContrasena(emailRecuperar);
+
+                        mensajeOut.setContext("/recuperarResponse");
+                        session.put("exito", errorRecuperar == null);
+                        session.put("error", errorRecuperar);
+                        mensajeOut.setSession(session);
+                        objectOutputStream.writeObject(mensajeOut);
+                        break;
+
+                    case "/cambiarContrasena":
+                        String emailCambio = (String) session.get("email");
+                        String codigoCambio = (String) session.get("codigo");
+                        String nuevaPassword = (String) session.get("password");
+                        customerControler = new CustomerControler();
+                        String errorCambio = customerControler.cambiarContrasena(emailCambio, codigoCambio, nuevaPassword);
+
+                        mensajeOut.setContext("/cambiarContrasenaResponse");
+                        session.remove("password"); // la contraseña no vuelve al cliente
+                        session.put("exito", errorCambio == null);
+                        session.put("error", errorCambio);
+                        mensajeOut.setSession(session);
+                        objectOutputStream.writeObject(mensajeOut);
+                        break;
     
                     case "/aparcar":
                         int idAparcar = (int) session.get("idUsuario");

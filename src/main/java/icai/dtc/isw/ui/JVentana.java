@@ -74,6 +74,12 @@ public class JVentana extends JFrame {
     private JPasswordField txtRegPassword;
     private JPasswordField txtRegPassword2;
 
+    // Componentes Recuperar contraseña
+    private JTextField txtRecCorreo;
+    private JTextField txtRecCodigo;
+    private JPasswordField txtRecPassword;
+    private JPasswordField txtRecPassword2;
+
     // Componentes Aparcar
     private JLabel lblSaludo;
     private JTextField txtLatitud;
@@ -101,6 +107,10 @@ public class JVentana extends JFrame {
 
         pnlContenedorPrincipal.add(crearPanelLogin(), "PANTALLA_LOGIN");
         pnlContenedorPrincipal.add(crearPanelRegistro(), "PANTALLA_REGISTRO");
+        // Va dentro de un scroll porque es la pantalla con más campos y en ventanas bajas no cabría
+        JScrollPane scrollRecuperar = new JScrollPane(crearPanelRecuperar());
+        scrollRecuperar.setBorder(null);
+        pnlContenedorPrincipal.add(scrollRecuperar, "PANTALLA_RECUPERAR");
         JScrollPane scrollAparcar = new JScrollPane(crearPanelAparcar());
         scrollAparcar.setBorder(null);
         scrollAparcar.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
@@ -143,6 +153,11 @@ public class JVentana extends JFrame {
         JButton btnIrRegistro = crearBotonEnlace("¿No tienes cuenta? Regístrate");
         btnIrRegistro.addActionListener(e -> cardLayout.show(pnlContenedorPrincipal, "PANTALLA_REGISTRO"));
         tarjeta.add(btnIrRegistro);
+
+        tarjeta.add(Box.createVerticalStrut(8));
+        JButton btnIrRecuperar = crearBotonEnlace("¿Olvidaste tu contraseña?");
+        btnIrRecuperar.addActionListener(e -> cardLayout.show(pnlContenedorPrincipal, "PANTALLA_RECUPERAR"));
+        tarjeta.add(btnIrRecuperar);
 
         return centrarEnPantalla(tarjeta);
     }
@@ -258,6 +273,112 @@ public class JVentana extends JFrame {
         txtRegCorreo.setText("");
         txtRegPassword.setText("");
         txtRegPassword2.setText("");
+    }
+
+    // ---------------------------------------------------------------
+    // Pantalla de recuperar contraseña
+    // ---------------------------------------------------------------
+
+    // Arriba se pide el código con el correo y abajo se pone el código y la contraseña nueva
+    private JPanel crearPanelRecuperar() {
+        JPanel tarjeta = crearTarjetaFormulario("Recuperar contraseña", "Te enviaremos un código de 6 cifras a tu correo.");
+
+        txtRecCorreo = new JTextField();
+        anadirCampo(tarjeta, "Correo electrónico", txtRecCorreo);
+
+        JButton btnEnviarCodigo = crearBoton("Enviarme el código", false);
+        anadirBotonAncho(tarjeta, btnEnviarCodigo);
+        btnEnviarCodigo.addActionListener(e -> pedirCodigo());
+        txtRecCorreo.addActionListener(e -> btnEnviarCodigo.doClick());
+        tarjeta.add(Box.createVerticalStrut(18));
+
+        txtRecCodigo = new JTextField();
+        anadirCampo(tarjeta, "Código recibido", txtRecCodigo);
+
+        txtRecPassword = new JPasswordField();
+        anadirCampo(tarjeta, "Contraseña nueva (mínimo 8 caracteres)", txtRecPassword);
+
+        txtRecPassword2 = new JPasswordField();
+        anadirCampo(tarjeta, "Repetir contraseña nueva", txtRecPassword2);
+
+        JButton btnCambiar = crearBoton("Cambiar contraseña", true);
+        anadirBotonAncho(tarjeta, btnCambiar);
+        btnCambiar.addActionListener(e -> cambiarContrasena());
+        txtRecPassword2.addActionListener(e -> btnCambiar.doClick());
+
+        tarjeta.add(Box.createVerticalStrut(14));
+        JButton btnVolver = crearBotonEnlace("← Volver al login");
+        btnVolver.addActionListener(e -> {
+            limpiarRecuperar();
+            cardLayout.show(pnlContenedorPrincipal, "PANTALLA_LOGIN");
+        });
+        tarjeta.add(btnVolver);
+
+        return centrarEnPantalla(tarjeta);
+    }
+
+    private void pedirCodigo() {
+        String email = txtRecCorreo.getText().trim();
+        if (email.isEmpty()) {
+            mostrarAviso(TipoAviso.AVISO, "Falta el correo", "Escribe el correo con el que te registraste.");
+            return;
+        }
+
+        try {
+            HashMap<String, Object> session = new HashMap<>();
+            session.put("email", email);
+            session = new Client().sentMessage("/recuperar", session);
+
+            boolean exito = (boolean) session.get("exito");
+            if (exito) {
+                mostrarAviso(TipoAviso.EXITO, "Revisa tu correo", "Te hemos enviado un código que vale 15 minutos.");
+                txtRecCodigo.requestFocus();
+            } else {
+                mostrarAviso(TipoAviso.ERROR, "No se ha podido enviar el código", (String) session.get("error"));
+            }
+        } catch (Exception ex) {
+            mostrarError(ex);
+        }
+    }
+
+    private void cambiarContrasena() {
+        String email = txtRecCorreo.getText().trim();
+        String codigo = txtRecCodigo.getText().trim();
+        String password = new String(txtRecPassword.getPassword());
+        String password2 = new String(txtRecPassword2.getPassword());
+
+        if (!password.equals(password2)) {
+            mostrarAviso(TipoAviso.AVISO, "Las contraseñas no coinciden", "Escribe la misma contraseña en los dos campos.");
+            return;
+        }
+
+        try {
+            HashMap<String, Object> session = new HashMap<>();
+            session.put("email", email);
+            session.put("codigo", codigo);
+            session.put("password", password);
+            session = new Client().sentMessage("/cambiarContrasena", session);
+
+            boolean exito = (boolean) session.get("exito");
+            if (exito) {
+                mostrarAviso(TipoAviso.EXITO, "Contraseña cambiada", "Ya puedes iniciar sesión con la contraseña nueva.");
+                txtCorreo.setText(email);
+                limpiarRecuperar();
+                cardLayout.show(pnlContenedorPrincipal, "PANTALLA_LOGIN");
+            } else {
+                mostrarAviso(TipoAviso.ERROR, "No se ha podido cambiar la contraseña", (String) session.get("error"));
+            }
+        } catch (Exception ex) {
+            mostrarError(ex);
+        }
+    }
+
+    // Vacía los campos de la pantalla de recuperar contraseña
+    private void limpiarRecuperar() {
+        txtRecCorreo.setText("");
+        txtRecCodigo.setText("");
+        txtRecPassword.setText("");
+        txtRecPassword2.setText("");
     }
 
     // ---------------------------------------------------------------

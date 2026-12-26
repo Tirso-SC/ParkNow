@@ -1,5 +1,6 @@
 package icai.dtc.isw.controler;
 
+import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Map;
@@ -8,6 +9,7 @@ import icai.dtc.isw.dao.CustomerDAO;
 import icai.dtc.isw.dao.PlazasSERDAO;
 import icai.dtc.isw.domain.Customer;
 import icai.dtc.isw.domain.PlazaSER;
+import icai.dtc.isw.email.ServicioEmail;
 import icai.dtc.isw.security.PasswordUtil;
 import icai.dtc.isw.util.Distancia;
 
@@ -68,6 +70,64 @@ public class CustomerControler {
         }
         String hash = PasswordUtil.hashear(password);
         return customerDAO.login(email.trim().toLowerCase(), hash);
+    }
+
+    // ---------- Recuperar contraseña ----------
+
+    ServicioEmail servicioEmail = new ServicioEmail();
+    private final SecureRandom random = new SecureRandom();
+
+    // Primer paso: genera un código de 6 cifras, lo guarda y lo envía al correo del usuario.
+    // Devuelve null si todo ha ido bien, o un texto explicando el error
+    public String recuperarContrasena(String email) {
+        if (email == null || email.trim().isEmpty()) {
+            return "Escribe el correo de tu cuenta.";
+        }
+        String emailLimpio = email.trim().toLowerCase();
+
+        Customer usuario = customerDAO.buscarPorEmail(emailLimpio);
+        if (usuario == null) {
+            return "Correo no registrado.";
+        }
+
+        String codigo = generarCodigo();
+        if (!customerDAO.guardarCodigo(Integer.parseInt(usuario.getId()), codigo)) {
+            return "No se pudo guardar el código. Inténtalo de nuevo.";
+        }
+        if (!servicioEmail.enviarCodigo(emailLimpio, codigo)) {
+            return "No se pudo enviar el correo. Inténtalo más tarde.";
+        }
+        return null;
+    }
+
+    // Segundo paso: si el código es válido, cambia la contraseña por la nueva.
+    // Devuelve null si todo ha ido bien, o un texto explicando el error
+    public String cambiarContrasena(String email, String codigo, String nueva) {
+        if (email == null || email.trim().isEmpty()) {
+            return "Escribe el correo de tu cuenta.";
+        }
+        if (codigo == null || !codigo.trim().matches("\\d{6}")) {
+            return "El código tiene que tener 6 cifras.";
+        }
+        if (nueva == null || nueva.length() < 8) {
+            return "La contraseña debe tener al menos 8 caracteres.";
+        }
+        String emailLimpio = email.trim().toLowerCase();
+
+        if (!customerDAO.comprobarCodigo(emailLimpio, codigo.trim())) {
+            return "Código incorrecto, caducado o ya usado.";
+        }
+
+        String hash = PasswordUtil.hashear(nueva);
+        if (!customerDAO.cambiarContrasena(emailLimpio, hash)) {
+            return "No se pudo cambiar la contraseña.";
+        }
+        return null;
+    }
+
+    // Devuelve un número aleatorio de 6 cifras, con ceros a la izquierda si hace falta (por ejemplo "004821")
+    String generarCodigo() {
+        return String.format("%06d", random.nextInt(1000000));
     }
 
     public boolean aparcar(int idUsuario, double latitud, double longitud) {

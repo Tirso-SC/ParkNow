@@ -8,7 +8,9 @@ import java.util.ArrayList;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class CustomerDAOTest {
@@ -70,5 +72,17 @@ class CustomerDAOTest {
         } finally {
             customerDAO.desaparcarCoche(id);
         }
+    }
+
+    @Test
+    void testBuscarPorEmailNoRegistrado() {
+        Customer c = customerDAO.buscarPorEmail("noexiste@parknow.com");
+        assertNull(c);
+    }
+
+    @Test
+    void testComprobarCodigoIncorrecto() {
+        boolean valido = customerDAO.comprobarCodigo("noexiste@parknow.com", "123456");
+        assertFalse(valido);
     }
 }
