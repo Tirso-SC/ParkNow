@@ -76,6 +76,10 @@ public class Client {
 			case "/registroResponse":
 				session=mensajeVuelta.getSession();
 				break;
+			case "/recuperarResponse":
+			case "/cambiarContrasenaResponse":
+				session=mensajeVuelta.getSession();
+				break;
 			case "/aparcarResponse":
 			case "/desaparcarResponse":
 				session=mensajeVuelta.getSession();
