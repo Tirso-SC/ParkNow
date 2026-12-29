@@ -2,6 +2,8 @@ package icai.dtc.isw.ui;
 
 import icai.dtc.isw.client.Client;
 import icai.dtc.isw.domain.Customer;
+import icai.dtc.isw.domain.EstadoPlaza;
+import icai.dtc.isw.domain.EstadoValidacion;
 
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
@@ -57,6 +59,10 @@ public class JVentana extends JFrame {
         }
         return "SansSerif";
     }
+
+    // Coordenadas que salen escritas al abrir la aplicación, antes de elegir un punto
+    private static final String LATITUD_INICIAL = "40.41680";
+    private static final String LONGITUD_INICIAL = "-3.70380";
 
     // Tipos de aviso: cada uno tiene su color y su símbolo
     private enum TipoAviso { ERROR, AVISO, EXITO }
@@ -545,10 +551,10 @@ public class JVentana extends JFrame {
         pnl.add(mapaConControles, BorderLayout.CENTER);
 
         // Panel lateral: tarjeta blanca redondeada con secciones grises dentro
-        PanelRedondeado lateral = new PanelRedondeado(Color.WHITE, 24);
+        JPanel lateral = new JPanel();
+        lateral.setOpaque(false);
         lateral.setLayout(new BoxLayout(lateral, BoxLayout.Y_AXIS));
-        lateral.setBorder(new EmptyBorder(22, 18, 20, 18));
-        lateral.setPreferredSize(new Dimension(300, 0));
+        lateral.setBorder(new EmptyBorder(0, 0, 0, 4));
 
         JLabel titulo = new JLabel("Tu aparcamiento");
         titulo.setFont(new Font(FUENTE, Font.BOLD, 21));
@@ -577,8 +583,8 @@ public class JVentana extends JFrame {
 
         // 2) Ubicación seleccionada y botones de acción
         JPanel ubicacion = crearTarjeta("Ubicación seleccionada");
-        txtLatitud = new JTextField("40.41680");
-        txtLongitud = new JTextField("-3.70380");
+        txtLatitud = new JTextField(LATITUD_INICIAL);
+        txtLongitud = new JTextField(LONGITUD_INICIAL);
         JPanel coordenadas = new JPanel(new GridLayout(1, 2, 8, 0));
         coordenadas.setOpaque(false);
         coordenadas.add(crearCampoConEtiqueta("Latitud", txtLatitud));
@@ -600,6 +606,14 @@ public class JVentana extends JFrame {
         lateral.add(Box.createVerticalStrut(8));
         lateral.add(btnVerPlazas);
         btnVerPlazas.addActionListener(e -> verPlazasDeLaZona());
+
+        // Botón para avisar de si la plaza del punto seleccionado está libre u ocupada
+        JButton btnAvisarEstado = crearBoton("Avisar del estado", false);
+        btnAvisarEstado.setAlignmentX(Component.LEFT_ALIGNMENT);
+        btnAvisarEstado.setMaximumSize(new Dimension(Integer.MAX_VALUE, 42));
+        lateral.add(Box.createVerticalStrut(8));
+        lateral.add(btnAvisarEstado);
+        btnAvisarEstado.addActionListener(e -> avisarDelEstado());
         lateral.add(Box.createVerticalStrut(12));
 
         // 3) Información de la zona: aquí se muestra el resultado de "Ver plazas de esta zona"
@@ -613,7 +627,20 @@ public class JVentana extends JFrame {
         lateral.add(Box.createVerticalGlue());
         reiniciarInfoZona();
 
-        pnl.add(lateral, BorderLayout.EAST);
+        // El contenido va con scroll, porque en ventanas bajas no cabe entero
+        JScrollPane scrollLateral = new JScrollPane(lateral);
+        scrollLateral.setBorder(null);
+        scrollLateral.setOpaque(false);
+        scrollLateral.getViewport().setOpaque(false);
+        scrollLateral.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
+        scrollLateral.getVerticalScrollBar().setPreferredSize(new Dimension(8, 0));
+        scrollLateral.getVerticalScrollBar().setUnitIncrement(16);
+        PanelRedondeado tarjetaLateral = new PanelRedondeado(Color.WHITE, 24);
+        tarjetaLateral.setLayout(new BorderLayout());
+        tarjetaLateral.setBorder(new EmptyBorder(22, 18, 20, 6));
+        tarjetaLateral.setPreferredSize(new Dimension(300, 0));
+        tarjetaLateral.add(scrollLateral, BorderLayout.CENTER);
+        pnl.add(tarjetaLateral, BorderLayout.EAST);
 
         mapaMadrid.setClickListener((lat, lon) -> {
             // Mientras estás aparcado el coche se queda donde está
@@ -830,6 +857,7 @@ public class JVentana extends JFrame {
             if (session.get("error") != null) {
                 lblInfoZona.setText("<html><div style='width:175px'>"
                         + "Esta zona no tiene plazas reguladas (SER) registradas.</div></html>");
+                mostrarInfoZona();
                 return;
             }
 
@@ -845,12 +873,135 @@ public class JVentana extends JFrame {
                     + "<br>Coches de ParkNow ahora: <b>" + session.get("cochesAparcados") + "</b>"
                     + "<br><br><font color='#86868b' size='-1'>Estimación basada en datos del Ayuntamiento "
                     + "y en los usuarios de ParkNow.</font></div></html>");
+            mostrarInfoZona();
         } catch (NumberFormatException ex) {
             mostrarAviso(TipoAviso.AVISO, "Coordenadas no válidas", "Introduce coordenadas numéricas válidas.");
         } catch (Exception ex) {
             // Si el servidor no responde o falla, avisamos pero la aplicación sigue abierta
             mostrarError(ex);
         }
+    }
+
+    // Baja el scroll del panel lateral hasta la información de la zona.
+    // Se hace con invokeLater para que Swing calcule antes el tamaño del texto nuevo
+    private void mostrarInfoZona() {
+        SwingUtilities.invokeLater(() -> lblInfoZona.scrollRectToVisible(
+                new Rectangle(0, 0, lblInfoZona.getWidth(), lblInfoZona.getHeight())));
+    }
+
+    // Devuelve false si no hay nada marcado en el mapa y siguen escritas las coordenadas iniciales
+    private boolean hayPuntoElegido() {
+        return mapaMadrid.myLatitude != null
+                || !txtLatitud.getText().trim().equals(LATITUD_INICIAL)
+                || !txtLongitud.getText().trim().equals(LONGITUD_INICIAL);
+    }
+
+    // Pregunta si la plaza seleccionada está libre u ocupada y envía el aviso al servidor
+    private void avisarDelEstado() {
+        if (!hayPuntoElegido()) {
+            mostrarAviso(TipoAviso.AVISO, "Elige un punto", "Pulsa en el mapa la plaza de la que quieres avisar.");
+            return;
+        }
+        try {
+            double lat = Double.parseDouble(txtLatitud.getText().trim());
+            double lon = Double.parseDouble(txtLongitud.getText().trim());
+            EstadoPlaza estado = pedirEstadoPlaza();
+            if (estado == null) {
+                return; // ha cancelado: no se envía nada
+            }
+
+            HashMap<String, Object> session = new HashMap<>();
+            session.put("idUsuario", Integer.parseInt(usuarioActual.getId()));
+            session.put("latitud", lat);
+            session.put("longitud", lon);
+            session.put("estado", estado.name());
+            session = new Client().sentMessage("/notificarEstado", session);
+
+            String mensaje = (String) session.get("mensaje");
+            if (session.get("puntosGanados") != null) {
+                mostrarAviso(TipoAviso.EXITO, "¡Gracias por colaborar!", mensaje);
+            } else if ((boolean) session.get("exito")) {
+                mostrarAviso(TipoAviso.AVISO, "Aviso enviado", mensaje);
+            } else {
+                mostrarAviso(TipoAviso.AVISO, "Aviso repetido", mensaje);
+            }
+            cargarAvisosEnMapa();
+        } catch (NumberFormatException ex) {
+            mostrarAviso(TipoAviso.AVISO, "Coordenadas no válidas", "Introduce coordenadas numéricas válidas.");
+        } catch (Exception ex) {
+            mostrarError(ex);
+        }
+    }
+
+    // Ventanita con las opciones "Libre" y "Ocupada". Devuelve la elegida, o null si se cancela
+    private EstadoPlaza pedirEstadoPlaza() {
+        JDialog dialogo = new JDialog(this, true);
+        dialogo.setUndecorated(true);
+        dialogo.setBackground(new Color(0, 0, 0, 0)); // transparente, para que se vean las esquinas redondeadas
+
+        PanelRedondeado caja = new PanelRedondeado(Color.WHITE, 26);
+        caja.setColorBorde(new Color(0, 0, 0, 45));
+        caja.setLayout(new BoxLayout(caja, BoxLayout.Y_AXIS));
+        caja.setBorder(new EmptyBorder(24, 28, 20, 28));
+
+        JLabel lblTitulo = new JLabel("¿Cómo está la plaza?");
+        lblTitulo.setFont(new Font(FUENTE, Font.BOLD, 15));
+        lblTitulo.setForeground(TEXTO);
+        lblTitulo.setAlignmentX(Component.LEFT_ALIGNMENT);
+        caja.add(lblTitulo);
+        caja.add(Box.createVerticalStrut(12));
+
+        JRadioButton rbLibre = crearOpcion("Libre");
+        JRadioButton rbOcupada = crearOpcion("Ocupada");
+        ButtonGroup grupo = new ButtonGroup(); // solo se puede marcar una de las dos
+        grupo.add(rbLibre);
+        grupo.add(rbOcupada);
+        caja.add(rbLibre);
+        caja.add(Box.createVerticalStrut(6));
+        caja.add(rbOcupada);
+        caja.add(Box.createVerticalStrut(18));
+
+        JButton btnCancelar = crearBoton("Cancelar", false);
+        JButton btnConfirmar = crearBoton("Confirmar", true);
+        btnConfirmar.setEnabled(false); // hasta que se elige una opción
+        rbLibre.addActionListener(e -> btnConfirmar.setEnabled(true));
+        rbOcupada.addActionListener(e -> btnConfirmar.setEnabled(true));
+
+        JPanel botones = new JPanel(new GridLayout(1, 2, 8, 0));
+        botones.setOpaque(false);
+        botones.setAlignmentX(Component.LEFT_ALIGNMENT);
+        botones.add(btnCancelar);
+        botones.add(btnConfirmar);
+        caja.add(botones);
+
+        // Se guarda en un array porque una lambda no puede cambiar una variable local
+        EstadoPlaza[] elegido = {null};
+        btnConfirmar.addActionListener(e -> {
+            elegido[0] = rbLibre.isSelected() ? EstadoPlaza.LIBRE : EstadoPlaza.OCUPADA;
+            dialogo.dispose();
+        });
+        btnCancelar.addActionListener(e -> dialogo.dispose());
+
+        // Enter confirma y Escape cancela
+        dialogo.getRootPane().setDefaultButton(btnConfirmar);
+        dialogo.getRootPane().registerKeyboardAction(e -> dialogo.dispose(),
+                KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0), JComponent.WHEN_IN_FOCUSED_WINDOW);
+
+        dialogo.setContentPane(caja);
+        dialogo.pack();
+        dialogo.setLocationRelativeTo(this);
+        dialogo.setVisible(true); // al ser modal, el programa espera aquí hasta que se cierra
+        return elegido[0];
+    }
+
+    private JRadioButton crearOpcion(String texto) {
+        JRadioButton opcion = new JRadioButton(texto);
+        opcion.setFont(new Font(FUENTE, Font.PLAIN, 14));
+        opcion.setForeground(TEXTO);
+        opcion.setOpaque(false);
+        opcion.setFocusPainted(false);
+        opcion.setAlignmentX(Component.LEFT_ALIGNMENT);
+        return opcion;
     }
 
     private void desaparcar() {
@@ -921,7 +1072,41 @@ public class JVentana extends JFrame {
         if (mapaMadrid != null) {
             mapaMadrid.setMarkers(leerCochesActivos(aparcamientos));
         }
+        cargarAvisosEnMapa();
         return aparcamientos;
+    }
+
+    // Pinta en el mapa los avisos de los últimos 10 minutos.
+    // Si falla, el resto de la pantalla sigue funcionando: solo no se actualizan los avisos
+    @SuppressWarnings("unchecked")
+    private void cargarAvisosEnMapa() {
+        try {
+            HashMap<String, Object> session = new Client().sentMessage("/getAvisosRecientes", new HashMap<>());
+            mapaMadrid.setAvisos(leerAvisos((List<Map<String, Object>>) session.get("avisos")));
+        } catch (RuntimeException ex) {
+            System.err.println("No se pudieron cargar los avisos: " + ex.getMessage());
+        }
+    }
+
+    // Elige el color de cada aviso. Los rechazados no se pintan
+    private List<AvisoMarker> leerAvisos(List<Map<String, Object>> avisos) {
+        List<AvisoMarker> marcas = new ArrayList<>();
+        for (Map<String, Object> aviso : avisos) {
+            String validacion = (String) aviso.get("estadoValidacion");
+            if (validacion.equals(EstadoValidacion.RECHAZADO.name())) {
+                continue;
+            }
+            Color color;
+            if (validacion.equals(EstadoValidacion.PENDIENTE.name())) {
+                color = MadridMapPanel.COLOR_SIN_CONFIRMAR;
+            } else if (aviso.get("estadoNotificado").equals(EstadoPlaza.LIBRE.name())) {
+                color = MadridMapPanel.COLOR_LIBRE;
+            } else {
+                color = MadridMapPanel.COLOR_OCUPADA;
+            }
+            marcas.add(new AvisoMarker((double) aviso.get("latitud"), (double) aviso.get("longitud"), color));
+        }
+        return marcas;
     }
 
     private List<ParkingMarker> leerCochesActivos(String texto) {
@@ -950,13 +1135,31 @@ public class JVentana extends JFrame {
         }
     }
 
+    // Aviso de un conductor: se pinta como un círculo del color de su estado
+    private static class AvisoMarker {
+        private final double latitud;
+        private final double longitud;
+        private final Color color;
+
+        private AvisoMarker(double latitud, double longitud, Color color) {
+            this.latitud = latitud;
+            this.longitud = longitud;
+            this.color = color;
+        }
+    }
+
     private static class MadridMapPanel extends JPanel {
+        private static final Color COLOR_LIBRE = new Color(35, 165, 85);
+        private static final Color COLOR_OCUPADA = new Color(220, 55, 55);
+        private static final Color COLOR_SIN_CONFIRMAR = new Color(142, 142, 147);
+
         private static final double LAT_MIN = 40.30;
         private static final double LAT_MAX = 40.50;
         private static final double LON_MIN = -3.85;
         private static final double LON_MAX = -3.55;
 
         private List<ParkingMarker> markers = new ArrayList<>();
+        private List<AvisoMarker> avisos = new ArrayList<>();
         private MapClickListener clickListener;
         private Double myLatitude;
         private Double myLongitude;
@@ -1020,6 +1223,11 @@ public class JVentana extends JFrame {
 
         private void setMarkers(List<ParkingMarker> markers) {
             this.markers = markers;
+            repaint();
+        }
+
+        private void setAvisos(List<AvisoMarker> avisos) {
+            this.avisos = avisos;
             repaint();
         }
 
@@ -1201,6 +1409,9 @@ public class JVentana extends JFrame {
                     dibujarCoche(g, x, y, false);
                 }
             }
+            for (AvisoMarker aviso : avisos) {
+                dibujarAviso(g, xDesdeLongitud(aviso.longitud), yDesdeLatitud(aviso.latitud), aviso.color);
+            }
             if (myLatitude != null && myLongitude != null) {
                 int x = xDesdeLongitud(myLongitude);
                 int y = yDesdeLatitud(myLatitude);
@@ -1218,6 +1429,14 @@ public class JVentana extends JFrame {
             dibujarIcono(g, x, y, iconoLibre);
         }
 
+        // Círculo de color con el borde blanco, centrado en el punto
+        private void dibujarAviso(Graphics2D g, int x, int y, Color color) {
+            g.setColor(Color.WHITE);
+            g.fillOval(x - 10, y - 10, 20, 20);
+            g.setColor(color);
+            g.fillOval(x - 8, y - 8, 16, 16);
+        }
+
         private void dibujarIcono(Graphics2D g, int x, int y, BufferedImage icono) {
             int tamano = 46;
             g.drawImage(icono, x - tamano / 2, y - tamano, tamano, tamano, null);
@@ -1227,14 +1446,14 @@ public class JVentana extends JFrame {
             int x = getWidth() - 172;
             int y = 8;
             g.setColor(new Color(255, 255, 255, 225));
-            g.fillRoundRect(x, y, 164, 67, 16, 16);
+            g.fillRoundRect(x, y, 164, 87, 16, 16);
             g.setColor(new Color(0, 0, 0, 30));
-            g.drawRoundRect(x, y, 164, 67, 16, 16);
+            g.drawRoundRect(x, y, 164, 87, 16, 16);
             g.setColor(TEXTO);
             g.setFont(g.getFont().deriveFont(Font.BOLD, 11f));
             g.drawString("Estado de las plazas", x + 10, y + 15);
             g.setFont(g.getFont().deriveFont(Font.PLAIN, 11f));
-            g.setColor(new Color(220, 55, 55));
+            g.setColor(COLOR_OCUPADA);
             g.fillOval(x + 11, y + 23, 12, 12);
             g.setColor(Color.DARK_GRAY);
             g.drawString("Ocupada", x + 30, y + 33);
@@ -1242,10 +1461,14 @@ public class JVentana extends JFrame {
             g.fillOval(x + 85, y + 23, 12, 12);
             g.setColor(Color.DARK_GRAY);
             g.drawString("La mía", x + 103, y + 33);
-            g.setColor(new Color(35, 165, 85));
+            g.setColor(COLOR_LIBRE);
             g.fillRoundRect(x + 11, y + 43, 12, 12, 3, 3);
             g.setColor(Color.DARK_GRAY);
             g.drawString("Libre", x + 30, y + 53);
+            g.setColor(COLOR_SIN_CONFIRMAR);
+            g.fillOval(x + 11, y + 63, 12, 12);
+            g.setColor(Color.DARK_GRAY);
+            g.drawString("Sin confirmar", x + 30, y + 73);
         }
     }
 

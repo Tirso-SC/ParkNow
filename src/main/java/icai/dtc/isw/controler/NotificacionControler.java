@@ -1,0 +1,140 @@
+package icai.dtc.isw.controler;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+
+import icai.dtc.isw.dao.NotificacionDAO;
+import icai.dtc.isw.domain.EstadoPlaza;
+import icai.dtc.isw.domain.EstadoValidacion;
+import icai.dtc.isw.domain.NotificacionEstado;
+
+/**
+ * Recibe los avisos de estado de las plazas y decide cuáles se validan.
+ */
+public class NotificacionControler {
+
+    /** Dos avisos a menos de esta distancia son de la misma plaza. */
+    public static final double DISTANCIA_MISMA_PLAZA_METROS = 20;
+
+    NotificacionDAO notificacionDAO = new NotificacionDAO();
+    GestorPuntos gestorPuntos = new GestorPuntos();
+
+    /**
+     * Procesa el aviso de un conductor sobre una plaza.
+     * Es synchronized para que dos avisos a la vez no den puntos dos veces.
+     * Solo funciona si todas las peticiones usan el mismo objeto NotificacionControler.
+     *
+     * @param idUsuario id del conductor que avisa
+     * @param lat latitud de la plaza, en grados
+     * @param lon longitud de la plaza, en grados
+     * @param estado estado del que avisa
+     * @return "exito" (false si es repetido), "mensaje" y, si gana puntos, "puntosGanados"
+     */
+    public synchronized HashMap<String, Object> notificarEstado(int idUsuario, double lat, double lon,
+                                                                EstadoPlaza estado) {
+        HashMap<String, Object> respuesta = new HashMap<>();
+        NotificacionEstado nuevo = new NotificacionEstado(idUsuario, lat, lon, estado);
+
+        // 1) Caducamos los avisos antiguos y buscamos los recientes de esta plaza
+        notificacionDAO.caducarPendientes();
+        ArrayList<NotificacionEstado> recientes =
+                notificacionDAO.getRecientesCerca(lat, lon, DISTANCIA_MISMA_PLAZA_METROS);
+
+        if (esRepetido(recientes, nuevo)) {
+            respuesta.put("exito", false);
+            respuesta.put("mensaje", "Ya has avisado de esta plaza");
+            return respuesta;
+        }
+
+        // 2) Guardamos el aviso como pendiente y decidimos qué avisos cambian
+        nuevo.setId(notificacionDAO.insertar(nuevo));
+        int puntosGanados = 0;
+        for (NotificacionEstado aviso : decidirValidacion(recientes, nuevo)) {
+            // 3) Guardamos cada cambio. Los validados dan puntos a su autor
+            if (aviso.getEstadoValidacion() == EstadoValidacion.VALIDADO) {
+                int puntos = gestorPuntos.concederPuntos(aviso);
+                if (aviso == nuevo) {
+                    puntosGanados = puntos;
+                }
+            } else {
+                notificacionDAO.cambiarEstado(aviso.getId(), aviso.getEstadoValidacion(), 0);
+            }
+        }
+
+        respuesta.put("exito", true);
+        if (nuevo.getEstadoValidacion() == EstadoValidacion.VALIDADO) {
+            respuesta.put("mensaje", "Aviso validado, +" + GestorPuntos.PUNTOS_POR_AVISO + " puntos");
+            respuesta.put("puntosGanados", puntosGanados);
+        } else {
+            respuesta.put("mensaje", "Aviso pendiente de confirmar");
+        }
+        return respuesta;
+    }
+
+    /**
+     * Devuelve los avisos de los últimos 10 minutos.
+     *
+     * @return avisos, del más antiguo al más nuevo
+     */
+    public ArrayList<NotificacionEstado> getAvisosRecientes() {
+        return notificacionDAO.getRecientes();
+    }
+
+    /**
+     * Comprueba si el conductor ya había avisado de la plaza. No usa la base de datos.
+     *
+     * @param recientes avisos recientes de la misma plaza
+     * @param nuevo aviso que acaba de llegar
+     * @return true si ya hay un aviso del mismo conductor
+     */
+    public boolean esRepetido(List<NotificacionEstado> recientes, NotificacionEstado nuevo) {
+        for (NotificacionEstado aviso : recientes) {
+            if (aviso.getIdUsuario() == nuevo.getIdUsuario()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Decide qué avisos se validan y cuáles se rechazan. No usa la base de datos:
+     * solo cambia el estado de los objetos que recibe.
+     *
+     * @param recientes avisos recientes de la misma plaza, sin el nuevo
+     * @param nuevo aviso que acaba de llegar, todavía pendiente
+     * @return avisos que han cambiado de estado (vacía si nadie confirma el nuevo)
+     */
+    public ArrayList<NotificacionEstado> decidirValidacion(List<NotificacionEstado> recientes,
+                                                           NotificacionEstado nuevo) {
+        ArrayList<NotificacionEstado> cambiados = new ArrayList<>();
+
+        // Hace falta que otro conductor haya avisado de lo mismo y que su aviso no esté rechazado
+        boolean confirmado = false;
+        for (NotificacionEstado aviso : recientes) {
+            if (aviso.getIdUsuario() != nuevo.getIdUsuario()
+                    && aviso.getEstadoNotificado() == nuevo.getEstadoNotificado()
+                    && aviso.getEstadoValidacion() != EstadoValidacion.RECHAZADO) {
+                confirmado = true;
+            }
+        }
+        if (!confirmado) {
+            return cambiados;
+        }
+
+        // Solo cambian los pendientes: los que coinciden se validan y los contrarios se rechazan
+        for (NotificacionEstado aviso : recientes) {
+            if (aviso.getEstadoValidacion() == EstadoValidacion.PENDIENTE) {
+                if (aviso.getEstadoNotificado() == nuevo.getEstadoNotificado()) {
+                    aviso.setEstadoValidacion(EstadoValidacion.VALIDADO);
+                } else {
+                    aviso.setEstadoValidacion(EstadoValidacion.RECHAZADO);
+                }
+                cambiados.add(aviso);
+            }
+        }
+        nuevo.setEstadoValidacion(EstadoValidacion.VALIDADO);
+        cambiados.add(nuevo);
+        return cambiados;
+    }
+}

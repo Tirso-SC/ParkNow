@@ -13,11 +13,18 @@ import java.util.Map;
 
 import icai.dtc.isw.configuration.PropertiesISW;
 import icai.dtc.isw.controler.CustomerControler;
+import icai.dtc.isw.controler.NotificacionControler;
 import icai.dtc.isw.domain.Customer;
+import icai.dtc.isw.domain.EstadoPlaza;
+import icai.dtc.isw.domain.NotificacionEstado;
 import icai.dtc.isw.message.Message;
 
 public class SocketServer extends Thread {
     public static int port = Integer.parseInt(PropertiesISW.getInstance().getProperty("port"));
+
+    // Es el mismo para todos los clientes: así el synchronized de notificarEstado
+    // hace que los avisos se procesen de uno en uno
+    private static final NotificacionControler notificacionControler = new NotificacionControler();
 
     protected Socket socket;
 
@@ -191,6 +198,39 @@ public class SocketServer extends Thread {
                         objectOutputStream.writeObject(mensajeOut);
                         break;
     
+                    case "/notificarEstado":
+                        int idAviso = (int) session.get("idUsuario");
+                        double latAviso = (double) session.get("latitud");
+                        double lonAviso = (double) session.get("longitud");
+                        EstadoPlaza estadoAviso = EstadoPlaza.valueOf((String) session.get("estado"));
+                        // Devuelve exito, mensaje y, si el aviso queda validado, puntosGanados
+                        HashMap<String, Object> resultadoAviso =
+                                notificacionControler.notificarEstado(idAviso, latAviso, lonAviso, estadoAviso);
+
+                        mensajeOut.setContext("/notificarEstadoResponse");
+                        session.putAll(resultadoAviso);
+                        mensajeOut.setSession(session);
+                        objectOutputStream.writeObject(mensajeOut);
+                        break;
+
+                    case "/getAvisosRecientes":
+                        // Solo se envía lo que necesita el mapa, no quién ha hecho cada aviso
+                        ArrayList<HashMap<String, Object>> avisos = new ArrayList<>();
+                        for (NotificacionEstado aviso : notificacionControler.getAvisosRecientes()) {
+                            HashMap<String, Object> datosAviso = new HashMap<>();
+                            datosAviso.put("latitud", aviso.getLatitud());
+                            datosAviso.put("longitud", aviso.getLongitud());
+                            datosAviso.put("estadoNotificado", aviso.getEstadoNotificado().name());
+                            datosAviso.put("estadoValidacion", aviso.getEstadoValidacion().name());
+                            avisos.add(datosAviso);
+                        }
+
+                        mensajeOut.setContext("/getAvisosRecientesResponse");
+                        session.put("avisos", avisos);
+                        mensajeOut.setSession(session);
+                        objectOutputStream.writeObject(mensajeOut);
+                        break;
+
                     default:
                         System.out.println("\nParámetro no encontrado");
                         enviarError(objectOutputStream, "Petición desconocida: " + mensajeIn.getContext());
