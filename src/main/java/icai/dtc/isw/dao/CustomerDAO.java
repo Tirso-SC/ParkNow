@@ -9,6 +9,7 @@ import java.util.HashMap;
 import java.util.Map;
 
 import icai.dtc.isw.domain.Customer;
+import icai.dtc.isw.domain.NivelUsuario;
 
 public class CustomerDAO {
 
@@ -317,6 +318,50 @@ public class CustomerDAO {
         } catch (SQLException ex) {
             ex.printStackTrace();
             return false;
+        }
+    }
+
+    // ---------- Puntos de colaboración ----------
+
+    /**
+     * Devuelve los puntos de un usuario.
+     *
+     * @param idUsuario id del usuario
+     * @return puntos actuales, o 0 si el usuario no existe
+     */
+    public int getPuntos(int idUsuario) {
+        Connection con = ConnectionDAO.getInstance().getConnection();
+        String consulta = "SELECT puntos FROM public.usuarios WHERE id = ?";
+
+        try (PreparedStatement pst = con.prepareStatement(consulta)) {
+            pst.setInt(1, idUsuario);
+
+            try (ResultSet rs = pst.executeQuery()) {
+                return rs.next() ? rs.getInt("puntos") : 0;
+            }
+        } catch (SQLException ex) {
+            throw new IllegalStateException("No se pudieron leer los puntos del usuario " + idUsuario, ex);
+        }
+    }
+
+    /**
+     * Suma puntos a un usuario y guarda su nivel.
+     *
+     * @param idUsuario id del usuario
+     * @param puntos puntos que se suman
+     * @param nivel nivel que tiene con los puntos ya sumados
+     */
+    public void sumarPuntos(int idUsuario, int puntos, NivelUsuario nivel) {
+        Connection con = ConnectionDAO.getInstance().getConnection();
+        String sql = "UPDATE public.usuarios SET puntos = COALESCE(puntos, 0) + ?, nivel = ? WHERE id = ?";
+
+        try (PreparedStatement pst = con.prepareStatement(sql)) {
+            pst.setInt(1, puntos);
+            pst.setString(2, nivel.name());
+            pst.setInt(3, idUsuario);
+            pst.executeUpdate();
+        } catch (SQLException ex) {
+            throw new IllegalStateException("No se pudieron sumar los puntos al usuario " + idUsuario, ex);
         }
     }
 

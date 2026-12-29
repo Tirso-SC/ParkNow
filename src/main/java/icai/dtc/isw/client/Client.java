@@ -91,6 +91,10 @@ public class Client {
 			case "/infoBarrioResponse":
 				session=mensajeVuelta.getSession();
 				break;
+			case "/notificarEstadoResponse":
+			case "/getAvisosRecientesResponse":
+				session=mensajeVuelta.getSession();
+				break;
 			default:
 
 				System.out.println("\nError a la vuelta");
