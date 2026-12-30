@@ -134,10 +134,6 @@ public class CustomerControler {
         return customerDAO.aparcarCoche(idUsuario, latitud, longitud);
     }
 
-    public boolean desaparcar(int idUsuario) {
-        return customerDAO.desaparcarCoche(idUsuario);
-    }
-
     public Map<String, Object> getAparcamientoActivo(int idUsuario) {
         return customerDAO.getAparcamientoActivo(idUsuario);
     }
@@ -172,8 +168,8 @@ public class CustomerControler {
     }
 
     // Devuelve la información del barrio donde está el punto (lat, lon):
-    // barrio, distrito, plazas SER (total, verdes, azules, otras), coches de ParkNow
-    // aparcados ahora y una estimación de plazas libres.
+    // barrio, distrito, plazas SER (total, verdes, azules, otras) y coches de ParkNow
+    // aparcados ahora. No se restan, porque no sabemos cuántos coches de fuera de ParkNow hay.
     // Si no hay plazas SER cerca, devuelve solo la clave "error".
     public HashMap<String, Object> infoBarrio(double lat, double lon) {
         HashMap<String, Object> info = new HashMap<>();
@@ -216,9 +212,6 @@ public class CustomerControler {
             }
         }
 
-        // 4) Estimación de plazas libres (nunca puede ser negativa)
-        int libres = Math.max(0, total - coches);
-
         info.put("barrio", barrio);
         info.put("distrito", masCercana.getDistrito());
         info.put("totalPlazas", total);
@@ -226,7 +219,6 @@ public class CustomerControler {
         info.put("plazasAzules", azules);
         info.put("plazasOtras", otras);
         info.put("cochesAparcados", coches);
-        info.put("plazasLibres", libres);
         return info;
     }
 

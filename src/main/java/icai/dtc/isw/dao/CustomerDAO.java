@@ -196,10 +196,13 @@ public class CustomerDAO {
         return aparcamiento;
     }
 
+    // Coches aparcados ahora y plazas que se han liberado en los últimos 10 minutos
     public String getAparcamientos() {
         Connection con = ConnectionDAO.getInstance().getConnection();
         String sql = "SELECT latitud, longitud, hora_inicio, hora_fin " +
-                "FROM public.aparcamientos ORDER BY hora_inicio DESC";
+                "FROM public.aparcamientos " +
+                "WHERE hora_fin IS NULL OR hora_fin >= now() - interval '10 minutes' " +
+                "ORDER BY hora_inicio DESC";
         String texto = "";
 
         try (PreparedStatement pst = con.prepareStatement(sql);
