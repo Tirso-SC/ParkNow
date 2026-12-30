@@ -6,13 +6,16 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.ArrayList;
 
+import icai.dtc.isw.domain.AlertaPlaza;
+import icai.dtc.isw.domain.AvisoPlaza;
 import icai.dtc.isw.domain.EstadoPlaza;
 import icai.dtc.isw.domain.EstadoValidacion;
 import icai.dtc.isw.domain.NotificacionEstado;
 import icai.dtc.isw.util.Distancia;
 
 /**
- * Lee y guarda los avisos de estado en la tabla notificaciones.
+ * Lee y guarda los avisos de estado (tabla notificaciones), las alertas de plaza liberada
+ * (tabla alertas) y los avisos que generan (tabla avisos_plaza).
  */
 public class NotificacionDAO {
 
@@ -156,6 +159,168 @@ public class NotificacionDAO {
             return pst.executeUpdate() > 0;
         } catch (SQLException ex) {
             throw new IllegalStateException("No se pudo cambiar el estado del aviso " + id, ex);
+        }
+    }
+
+    // ---------- Alertas de plaza liberada ----------
+
+    /**
+     * Guarda una alerta nueva. La fecha la pone la base de datos.
+     *
+     * @param alerta alerta que se guarda
+     * @return id de la alerta guardada
+     */
+    public int guardarAlerta(AlertaPlaza alerta) {
+        Connection con = ConnectionDAO.getInstance().getConnection();
+        String sql = "INSERT INTO public.alertas (id_usuario, latitud, longitud, radio_metros) " +
+                "VALUES (?, ?, ?, ?) RETURNING id";
+
+        try (PreparedStatement pst = con.prepareStatement(sql)) {
+            pst.setInt(1, alerta.getIdUsuario());
+            pst.setDouble(2, alerta.getLatitud());
+            pst.setDouble(3, alerta.getLongitud());
+            pst.setInt(4, alerta.getRadioMetros());
+
+            try (ResultSet rs = pst.executeQuery()) {
+                rs.next();
+                return rs.getInt("id");
+            }
+        } catch (SQLException ex) {
+            throw new IllegalStateException("No se pudo guardar la alerta", ex);
+        }
+    }
+
+    /**
+     * Devuelve las alertas activas de todos los conductores.
+     *
+     * @return alertas, de la más antigua a la más nueva
+     */
+    public ArrayList<AlertaPlaza> getAlertasActivas() {
+        Connection con = ConnectionDAO.getInstance().getConnection();
+        String consulta = "SELECT id, id_usuario, latitud, longitud, radio_metros, activa, fecha_creacion " +
+                "FROM public.alertas WHERE activa ORDER BY id";
+        ArrayList<AlertaPlaza> alertas = new ArrayList<>();
+
+        try (PreparedStatement pst = con.prepareStatement(consulta);
+             ResultSet rs = pst.executeQuery()) {
+            while (rs.next()) {
+                alertas.add(new AlertaPlaza(
+                        rs.getInt("id"),
+                        rs.getInt("id_usuario"),
+                        rs.getDouble("latitud"),
+                        rs.getDouble("longitud"),
+                        rs.getInt("radio_metros"),
+                        rs.getBoolean("activa"),
+                        rs.getTimestamp("fecha_creacion").toLocalDateTime()));
+            }
+        } catch (SQLException ex) {
+            throw new IllegalStateException("No se pudieron recuperar las alertas activas", ex);
+        }
+        return alertas;
+    }
+
+    /**
+     * Desactiva una alerta, solo si es del conductor indicado.
+     *
+     * @param idAlerta id de la alerta
+     * @param idUsuario id del conductor
+     * @return true si se ha desactivado
+     */
+    public boolean desactivarAlerta(int idAlerta, int idUsuario) {
+        Connection con = ConnectionDAO.getInstance().getConnection();
+        String sql = "UPDATE public.alertas SET activa = false WHERE id = ? AND id_usuario = ? AND activa";
+
+        try (PreparedStatement pst = con.prepareStatement(sql)) {
+            pst.setInt(1, idAlerta);
+            pst.setInt(2, idUsuario);
+            return pst.executeUpdate() > 0;
+        } catch (SQLException ex) {
+            throw new IllegalStateException("No se pudo desactivar la alerta " + idAlerta, ex);
+        }
+    }
+
+    /**
+     * Guarda el aviso de que se ha liberado una plaza cerca de una alerta.
+     *
+     * @param idAlerta id de la alerta
+     * @param idAparcamiento id del aparcamiento que ha terminado
+     */
+    public void guardarAvisoPlaza(int idAlerta, int idAparcamiento) {
+        Connection con = ConnectionDAO.getInstance().getConnection();
+        String sql = "INSERT INTO public.avisos_plaza (id_alerta, id_aparcamiento) VALUES (?, ?)";
+
+        try (PreparedStatement pst = con.prepareStatement(sql)) {
+            pst.setInt(1, idAlerta);
+            pst.setInt(2, idAparcamiento);
+            pst.executeUpdate();
+        } catch (SQLException ex) {
+            throw new IllegalStateException("No se pudo guardar el aviso de la alerta " + idAlerta, ex);
+        }
+    }
+
+    /**
+     * Devuelve los avisos de plaza liberada de un conductor de las últimas 24 horas.
+     *
+     * @param idUsuario id del conductor
+     * @param soloPendientes true para devolver solo los que no ha leído
+     * @return avisos, del más nuevo al más antiguo
+     */
+    public ArrayList<AvisoPlaza> getAvisosPlaza(int idUsuario, boolean soloPendientes) {
+        Connection con = ConnectionDAO.getInstance().getConnection();
+        String consulta = "SELECT v.id, v.id_alerta, v.id_aparcamiento, v.leido, " +
+                "floor(extract(epoch FROM now() - v.fecha) / 60) AS minutos, " +
+                "p.latitud, p.longitud, a.latitud AS lat_alerta, a.longitud AS lon_alerta " +
+                "FROM public.avisos_plaza v " +
+                "JOIN public.alertas a ON a.id = v.id_alerta " +
+                "JOIN public.aparcamientos p ON p.id_aparcamiento = v.id_aparcamiento " +
+                "WHERE a.id_usuario = ? AND v.fecha >= now() - interval '24 hours' " +
+                (soloPendientes ? "AND NOT v.leido " : "") +
+                "ORDER BY v.id DESC";
+        ArrayList<AvisoPlaza> avisos = new ArrayList<>();
+
+        try (PreparedStatement pst = con.prepareStatement(consulta)) {
+            pst.setInt(1, idUsuario);
+
+            try (ResultSet rs = pst.executeQuery()) {
+                while (rs.next()) {
+                    double lat = rs.getDouble("latitud");
+                    double lon = rs.getDouble("longitud");
+                    double distancia = Distancia.distanciaMetros(lat, lon,
+                            rs.getDouble("lat_alerta"), rs.getDouble("lon_alerta"));
+                    avisos.add(new AvisoPlaza(
+                            rs.getInt("id"),
+                            rs.getInt("id_alerta"),
+                            rs.getInt("id_aparcamiento"),
+                            lat, lon,
+                            (int) Math.round(distancia),
+                            Math.max(0, rs.getInt("minutos")),
+                            rs.getBoolean("leido")));
+                }
+            }
+        } catch (SQLException ex) {
+            throw new IllegalStateException("No se pudieron recuperar los avisos del usuario " + idUsuario, ex);
+        }
+        return avisos;
+    }
+
+    /**
+     * Marca como leídos los avisos de un conductor hasta uno dado.
+     * Así no se marca un aviso que haya llegado mientras miraba la pantalla.
+     *
+     * @param idUsuario id del conductor
+     * @param hastaId id del último aviso que ha visto
+     */
+    public void marcarAvisosLeidos(int idUsuario, int hastaId) {
+        Connection con = ConnectionDAO.getInstance().getConnection();
+        String sql = "UPDATE public.avisos_plaza SET leido = true WHERE NOT leido AND id <= ? " +
+                "AND id_alerta IN (SELECT id FROM public.alertas WHERE id_usuario = ?)";
+
+        try (PreparedStatement pst = con.prepareStatement(sql)) {
+            pst.setInt(1, hastaId);
+            pst.setInt(2, idUsuario);
+            pst.executeUpdate();
+        } catch (SQLException ex) {
+            throw new IllegalStateException("No se pudieron marcar como leídos los avisos", ex);
         }
     }
 

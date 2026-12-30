@@ -12,8 +12,10 @@ import java.util.HashMap;
 import java.util.Map;
 
 import icai.dtc.isw.configuration.PropertiesISW;
+import icai.dtc.isw.controler.AparcamientoControler;
 import icai.dtc.isw.controler.CustomerControler;
 import icai.dtc.isw.controler.NotificacionControler;
+import icai.dtc.isw.controler.PublicadorPlazas;
 import icai.dtc.isw.domain.Customer;
 import icai.dtc.isw.domain.EstadoPlaza;
 import icai.dtc.isw.domain.NotificacionEstado;
@@ -24,7 +26,10 @@ public class SocketServer extends Thread {
 
     // Es el mismo para todos los clientes: así el synchronized de notificarEstado
     // hace que los avisos se procesen de uno en uno
-    private static final NotificacionControler notificacionControler = new NotificacionControler();
+    // El publicador también es único, porque guarda las alertas suscritas
+    private static final PublicadorPlazas publicador = new PublicadorPlazas();
+    private static final NotificacionControler notificacionControler = new NotificacionControler(publicador);
+    private static final AparcamientoControler aparcamientoControler = new AparcamientoControler(publicador);
 
     protected Socket socket;
 
@@ -156,8 +161,8 @@ public class SocketServer extends Thread {
     
                     case "/desaparcar":
                         int idDesaparcar = (int) session.get("idUsuario");
-                        customerControler = new CustomerControler();
-                        boolean okDesaparcar = customerControler.desaparcar(idDesaparcar);
+                        // Al terminar el aparcamiento se avisa a las alertas cercanas
+                        boolean okDesaparcar = aparcamientoControler.desaparcar(idDesaparcar) != null;
     
                         mensajeOut.setContext("/desaparcarResponse");
                         session.put("exito", okDesaparcar);
@@ -190,7 +195,7 @@ public class SocketServer extends Thread {
                         double lonBarrio = (double) session.get("longitud");
                         customerControler = new CustomerControler();
                         // Devuelve barrio, distrito, totalPlazas, plazasVerdes, plazasAzules,
-                        // cochesAparcados y plazasLibres; o solo "error" si no hay plazas SER cerca
+                        // plazasOtras y cochesAparcados; o solo "error" si no hay plazas SER cerca
                         HashMap<String, Object> infoBarrio = customerControler.infoBarrio(latBarrio, lonBarrio);
                         mensajeOut.setContext("/infoBarrioResponse");
                         session.putAll(infoBarrio);
@@ -227,6 +232,54 @@ public class SocketServer extends Thread {
 
                         mensajeOut.setContext("/getAvisosRecientesResponse");
                         session.put("avisos", avisos);
+                        mensajeOut.setSession(session);
+                        objectOutputStream.writeObject(mensajeOut);
+                        break;
+
+                    case "/getPlazasLibres":
+                        mensajeOut.setContext("/getPlazasLibresResponse");
+                        session.put("plazas", aparcamientoControler.getPlazasLibresCerca(
+                                (double) session.get("latitud"), (double) session.get("longitud")));
+                        mensajeOut.setSession(session);
+                        objectOutputStream.writeObject(mensajeOut);
+                        break;
+
+                    case "/crearAlerta":
+                        mensajeOut.setContext("/crearAlertaResponse");
+                        try {
+                            session.put("alerta", notificacionControler.crearAlerta((int) session.get("idUsuario"),
+                                    (double) session.get("latitud"), (double) session.get("longitud"),
+                                    (int) session.get("radio")));
+                        } catch (IllegalArgumentException ex) {
+                            session.put("error", ex.getMessage());
+                        }
+                        mensajeOut.setSession(session);
+                        objectOutputStream.writeObject(mensajeOut);
+                        break;
+
+                    case "/desactivarAlerta":
+                        mensajeOut.setContext("/desactivarAlertaResponse");
+                        session.put("exito", notificacionControler.desactivarAlerta(
+                                (int) session.get("idUsuario"), (int) session.get("idAlerta")));
+                        mensajeOut.setSession(session);
+                        objectOutputStream.writeObject(mensajeOut);
+                        break;
+
+                    case "/getAvisosPendientes":
+                        // Lo pide el cliente cada 30 segundos
+                        mensajeOut.setContext("/getAvisosPendientesResponse");
+                        session.put("avisos", notificacionControler.getAvisosPendientes(
+                                (int) session.get("idUsuario")));
+                        mensajeOut.setSession(session);
+                        objectOutputStream.writeObject(mensajeOut);
+                        break;
+
+                    case "/leerAvisos":
+                        // Lo pide la pantalla de avisos: los avisos quedan leídos
+                        int idAvisos = (int) session.get("idUsuario");
+                        mensajeOut.setContext("/leerAvisosResponse");
+                        session.put("alertas", notificacionControler.getAlertas(idAvisos));
+                        session.put("avisos", notificacionControler.leerAvisos(idAvisos));
                         mensajeOut.setSession(session);
                         objectOutputStream.writeObject(mensajeOut);
                         break;
@@ -268,6 +321,12 @@ public class SocketServer extends Thread {
 
     public static void main(String[] args) {
         System.out.println("SocketServer Example - Listening port " + port);
+        try {
+            System.out.println("Alertas activas: " + notificacionControler.suscribirAlertasGuardadas());
+        } catch (RuntimeException ex) {
+            System.err.println("No se han podido cargar las alertas guardadas. "
+                    + "Reinicia el servidor cuando funcione la base de datos: " + ex.getMessage());
+        }
         ServerSocket server = null;
         try {
             server = new ServerSocket(port);

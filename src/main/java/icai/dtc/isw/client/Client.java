@@ -93,6 +93,11 @@ public class Client {
 				break;
 			case "/notificarEstadoResponse":
 			case "/getAvisosRecientesResponse":
+			case "/getPlazasLibresResponse":
+			case "/crearAlertaResponse":
+			case "/desactivarAlertaResponse":
+			case "/getAvisosPendientesResponse":
+			case "/leerAvisosResponse":
 				session=mensajeVuelta.getSession();
 				break;
 			default:
