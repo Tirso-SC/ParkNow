@@ -76,6 +76,10 @@ public class Client {
 			case "/registroResponse":
 				session=mensajeVuelta.getSession();
 				break;
+			case "/recuperarResponse":
+			case "/cambiarContrasenaResponse":
+				session=mensajeVuelta.getSession();
+				break;
 			case "/aparcarResponse":
 			case "/desaparcarResponse":
 				session=mensajeVuelta.getSession();
@@ -85,6 +89,15 @@ public class Client {
 				session=mensajeVuelta.getSession();
 				break;
 			case "/infoBarrioResponse":
+				session=mensajeVuelta.getSession();
+				break;
+			case "/notificarEstadoResponse":
+			case "/getAvisosRecientesResponse":
+			case "/getPlazasLibresResponse":
+			case "/crearAlertaResponse":
+			case "/desactivarAlertaResponse":
+			case "/getAvisosPendientesResponse":
+			case "/leerAvisosResponse":
 				session=mensajeVuelta.getSession();
 				break;
 			default:
