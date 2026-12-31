@@ -11,7 +11,7 @@
   * 🟢 **Libre:** Plaza disponible para estacionar.
   * 🔴 **Ocupada:** Plaza utilizada por otro conductor.
   * 🔵 **La mía:** Ubicación activa del vehículo del usuario actual.
-* **Validación de zona regulada (SER):** Control de restricciones que impide aparcar fuera de los límites autorizados (si seleccionas un punto no habilitado, la app te avisa con el mensaje: *"Ahí no se puede aparcar. Elige un punto sobre una calle con plazas de aparcamiento (zona SER)"*).
+* **Validación de zona regulada (SER):** Control de restricciones que impide aparcar fuera de los límites autorizados (si seleccionas un punto no habilitado, la app te avisa con el mensaje: *"Ese punto no está en una calle con plazas SER. Elige otro punto"*).
 * **Gestión de estancia:**
   * Selección de plaza manual por clic o mediante coordenadas (latitud/longitud).
   * Confirmación de aparcamiento con el botón **"He aparcado aquí"**.
