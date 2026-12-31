@@ -19,13 +19,13 @@ public class ServicioEmail {
     private static final String SERVIDOR_SMTP = "smtp.gmail.com";
     private static final String PUERTO_SMTP = "587";
 
-    // El correo y la contraseña de aplicación de Gmail se leen de la tabla configuracion
-    private final String usuario = new ConfiguracionDAO().getValor("mail.usuario");
-    private final String password = new ConfiguracionDAO().getValor("mail.password");
-
     // Envía el código de 6 cifras al correo del usuario.
     // Devuelve true si se ha enviado y false si ha fallado algo
     public boolean enviarCodigo(String email, String codigo) {
+        // El correo y la contraseña de aplicación de Gmail se leen de la tabla configuracion
+        ConfiguracionDAO configuracion = new ConfiguracionDAO();
+        String usuario = configuracion.getValor("mail.usuario");
+        String password = configuracion.getValor("mail.password");
         if (usuario == null || usuario.isEmpty() || password == null || password.isEmpty()) {
             System.out.println("Falta configurar mail.usuario y mail.password en la tabla configuracion");
             return false;
