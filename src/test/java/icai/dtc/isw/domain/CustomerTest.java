@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 class CustomerTest {
+
     private Customer customer;
 
     @BeforeEach
@@ -41,5 +42,18 @@ class CustomerTest {
     void testSetName() {
         customer.setName("Lionel Messi");
         assertEquals("Lionel Messi", customer.getName());
+    }
+
+    @Test
+    void testUnUsuarioNuevoEsNovatoSinPuntos() {
+        assertEquals(0, customer.getPuntos());
+        assertEquals(NivelUsuario.NOVATO, customer.getNivel());
+    }
+
+    @Test
+    void testPuntosYNivel() {
+        Customer c = new Customer("1", "Cristiano Ronaldo", 210, NivelUsuario.EXPERTO);
+        assertEquals(210, c.getPuntos());
+        assertEquals(NivelUsuario.EXPERTO, c.getNivel());
     }
 }
