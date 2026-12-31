@@ -1,7 +1,12 @@
 package icai.dtc.isw.ui;
 
 import icai.dtc.isw.client.Client;
+import icai.dtc.isw.domain.AlertaPlaza;
+import icai.dtc.isw.domain.AvisoPlaza;
 import icai.dtc.isw.domain.Customer;
+import icai.dtc.isw.domain.EstadoPlaza;
+import icai.dtc.isw.domain.EstadoValidacion;
+import icai.dtc.isw.domain.PlazaLibre;
 
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
@@ -29,19 +34,22 @@ import java.util.regex.Pattern;
 import javax.imageio.ImageIO;
 
 public class JVentana extends JFrame {
-    private static final Color AZUL = new Color(0, 113, 227);
+
+    // Colores al estilo Apple: si se cambia uno aquí, cambia en todas las pantallas
+    static final Color AZUL = new Color(0, 113, 227);
     private static final Color AZUL_OSCURO = new Color(0, 94, 190);
-    private static final Color FONDO = new Color(245, 245, 247);
+    static final Color FONDO = new Color(245, 245, 247);
     private static final Color GRIS_BOTON = new Color(232, 232, 237);
     private static final Color GRIS_BOTON_OSCURO = new Color(218, 218, 224);
-    private static final Color TEXTO = new Color(29, 29, 31);
-    private static final Color TEXTO_SUAVE = new Color(134, 134, 139);
+    static final Color TEXTO = new Color(29, 29, 31);
+    static final Color TEXTO_SUAVE = new Color(134, 134, 139);
     private static final Color DESACTIVADO = new Color(238, 238, 240);
     private static final Color VERDE = new Color(52, 199, 89);
     private static final Color NARANJA = new Color(255, 149, 0);
     private static final Color ROJO = new Color(255, 59, 48);
 
-    private static final String FUENTE = elegirFuente();
+    // Fuente parecida a la de Apple: se usa la primera que esté instalada en el ordenador
+    static final String FUENTE = elegirFuente();
 
     private static String elegirFuente() {
         List<String> instaladas = Arrays.asList(
@@ -55,19 +63,33 @@ public class JVentana extends JFrame {
         return "SansSerif";
     }
 
+    // Coordenadas que salen escritas al abrir la aplicación, antes de elegir un punto
+    private static final String LATITUD_INICIAL = "40.41680";
+    private static final String LONGITUD_INICIAL = "-3.70380";
+
+    // Tipos de aviso: cada uno tiene su color y su símbolo
     private enum TipoAviso { ERROR, AVISO, EXITO }
 
     private CardLayout cardLayout;
     private JPanel pnlContenedorPrincipal;
 
+    // Componentes Login
     private JTextField txtCorreo;
     private JPasswordField txtPassword;
 
+    // Componentes Registro
     private JTextField txtRegNombre;
     private JTextField txtRegCorreo;
     private JPasswordField txtRegPassword;
     private JPasswordField txtRegPassword2;
 
+    // Componentes Recuperar contraseña
+    private JTextField txtRecCorreo;
+    private JTextField txtRecCodigo;
+    private JPasswordField txtRecPassword;
+    private JPasswordField txtRecPassword2;
+
+    // Componentes Aparcar
     private JLabel lblSaludo;
     private JTextField txtLatitud;
     private JTextField txtLongitud;
@@ -77,6 +99,11 @@ public class JVentana extends JFrame {
     private JLabel lblInfoZona;
     private MadridMapPanel mapaMadrid;
 
+    // Alertas de plaza liberada
+    private JButton btnAvisos;
+    private NotificadorEscritorio notificador;
+
+    // Usuario activo en la sesión
     private Customer usuarioActual;
     private boolean estaAparcado = false;
     private String horaAparcado = "";
@@ -93,6 +120,10 @@ public class JVentana extends JFrame {
 
         pnlContenedorPrincipal.add(crearPanelLogin(), "PANTALLA_LOGIN");
         pnlContenedorPrincipal.add(crearPanelRegistro(), "PANTALLA_REGISTRO");
+        // Va dentro de un scroll porque es la pantalla con más campos y en ventanas bajas no cabría
+        JScrollPane scrollRecuperar = new JScrollPane(crearPanelRecuperar());
+        scrollRecuperar.setBorder(null);
+        pnlContenedorPrincipal.add(scrollRecuperar, "PANTALLA_RECUPERAR");
         JScrollPane scrollAparcar = new JScrollPane(crearPanelAparcar());
         scrollAparcar.setBorder(null);
         scrollAparcar.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
@@ -109,6 +140,10 @@ public class JVentana extends JFrame {
         cardLayout.show(pnlContenedorPrincipal, "PANTALLA_LOGIN");
     }
 
+    // ---------------------------------------------------------------
+    // Pantalla de login
+    // ---------------------------------------------------------------
+
     private JPanel crearPanelLogin() {
         JPanel tarjeta = crearTarjetaFormulario("Bienvenido de nuevo", "Inicia sesión para encontrar aparcamiento en Madrid.");
 
@@ -123,6 +158,7 @@ public class JVentana extends JFrame {
         anadirBotonAncho(tarjeta, btnEntrar);
         btnEntrar.addActionListener(e -> iniciarSesion());
 
+        // Pulsar Enter en cualquiera de los dos campos es lo mismo que pulsar "Entrar"
         txtCorreo.addActionListener(e -> btnEntrar.doClick());
         txtPassword.addActionListener(e -> btnEntrar.doClick());
 
@@ -130,6 +166,11 @@ public class JVentana extends JFrame {
         JButton btnIrRegistro = crearBotonEnlace("¿No tienes cuenta? Regístrate");
         btnIrRegistro.addActionListener(e -> cardLayout.show(pnlContenedorPrincipal, "PANTALLA_REGISTRO"));
         tarjeta.add(btnIrRegistro);
+
+        tarjeta.add(Box.createVerticalStrut(8));
+        JButton btnIrRecuperar = crearBotonEnlace("¿Olvidaste tu contraseña?");
+        btnIrRecuperar.addActionListener(e -> cardLayout.show(pnlContenedorPrincipal, "PANTALLA_RECUPERAR"));
+        tarjeta.add(btnIrRecuperar);
 
         return centrarEnPantalla(tarjeta);
     }
@@ -161,6 +202,7 @@ public class JVentana extends JFrame {
                 cardLayout.show(pnlContenedorPrincipal, "PANTALLA_APARCAR");
                 cargarAparcamientosEnMapa();
                 cargarMiAparcamiento();
+                notificador.iniciar(Integer.parseInt(usuarioActual.getId()));
             } else {
                 mostrarAviso(TipoAviso.ERROR, "No se ha podido iniciar sesión", "Correo o contraseña incorrectos.");
             }
@@ -168,6 +210,10 @@ public class JVentana extends JFrame {
             mostrarError(ex);
         }
     }
+
+    // ---------------------------------------------------------------
+    // Pantalla de registro
+    // ---------------------------------------------------------------
 
     private JPanel crearPanelRegistro() {
         JPanel tarjeta = crearTarjetaFormulario("Crear cuenta", "Regístrate en unos segundos y empieza a aparcar.");
@@ -207,6 +253,7 @@ public class JVentana extends JFrame {
         String password = new String(txtRegPassword.getPassword());
         String password2 = new String(txtRegPassword2.getPassword());
 
+        // Esta comprobación se hace aquí porque el servidor solo recibe una contraseña
         if (!password.equals(password2)) {
             mostrarAviso(TipoAviso.AVISO, "Las contraseñas no coinciden", "Escribe la misma contraseña en los dos campos.");
             return;
@@ -234,6 +281,7 @@ public class JVentana extends JFrame {
         }
     }
 
+    // Vacía los campos de la pantalla de registro
     private void limpiarRegistro() {
         txtRegNombre.setText("");
         txtRegCorreo.setText("");
@@ -241,6 +289,117 @@ public class JVentana extends JFrame {
         txtRegPassword2.setText("");
     }
 
+    // ---------------------------------------------------------------
+    // Pantalla de recuperar contraseña
+    // ---------------------------------------------------------------
+
+    // Arriba se pide el código con el correo y abajo se pone el código y la contraseña nueva
+    private JPanel crearPanelRecuperar() {
+        JPanel tarjeta = crearTarjetaFormulario("Recuperar contraseña", "Te enviaremos un código de 6 cifras a tu correo.");
+
+        txtRecCorreo = new JTextField();
+        anadirCampo(tarjeta, "Correo electrónico", txtRecCorreo);
+
+        JButton btnEnviarCodigo = crearBoton("Enviarme el código", false);
+        anadirBotonAncho(tarjeta, btnEnviarCodigo);
+        btnEnviarCodigo.addActionListener(e -> pedirCodigo());
+        txtRecCorreo.addActionListener(e -> btnEnviarCodigo.doClick());
+        tarjeta.add(Box.createVerticalStrut(18));
+
+        txtRecCodigo = new JTextField();
+        anadirCampo(tarjeta, "Código recibido", txtRecCodigo);
+
+        txtRecPassword = new JPasswordField();
+        anadirCampo(tarjeta, "Contraseña nueva (mínimo 8 caracteres)", txtRecPassword);
+
+        txtRecPassword2 = new JPasswordField();
+        anadirCampo(tarjeta, "Repetir contraseña nueva", txtRecPassword2);
+
+        JButton btnCambiar = crearBoton("Cambiar contraseña", true);
+        anadirBotonAncho(tarjeta, btnCambiar);
+        btnCambiar.addActionListener(e -> cambiarContrasena());
+        txtRecPassword2.addActionListener(e -> btnCambiar.doClick());
+
+        tarjeta.add(Box.createVerticalStrut(14));
+        JButton btnVolver = crearBotonEnlace("← Volver al login");
+        btnVolver.addActionListener(e -> {
+            limpiarRecuperar();
+            cardLayout.show(pnlContenedorPrincipal, "PANTALLA_LOGIN");
+        });
+        tarjeta.add(btnVolver);
+
+        return centrarEnPantalla(tarjeta);
+    }
+
+    private void pedirCodigo() {
+        String email = txtRecCorreo.getText().trim();
+        if (email.isEmpty()) {
+            mostrarAviso(TipoAviso.AVISO, "Falta el correo", "Escribe el correo con el que te registraste.");
+            return;
+        }
+
+        try {
+            HashMap<String, Object> session = new HashMap<>();
+            session.put("email", email);
+            session = new Client().sentMessage("/recuperar", session);
+
+            boolean exito = (boolean) session.get("exito");
+            if (exito) {
+                mostrarAviso(TipoAviso.EXITO, "Revisa tu correo", "Te hemos enviado un código que vale 15 minutos.");
+                txtRecCodigo.requestFocus();
+            } else {
+                mostrarAviso(TipoAviso.ERROR, "No se ha podido enviar el código", (String) session.get("error"));
+            }
+        } catch (Exception ex) {
+            mostrarError(ex);
+        }
+    }
+
+    private void cambiarContrasena() {
+        String email = txtRecCorreo.getText().trim();
+        String codigo = txtRecCodigo.getText().trim();
+        String password = new String(txtRecPassword.getPassword());
+        String password2 = new String(txtRecPassword2.getPassword());
+
+        if (!password.equals(password2)) {
+            mostrarAviso(TipoAviso.AVISO, "Las contraseñas no coinciden", "Escribe la misma contraseña en los dos campos.");
+            return;
+        }
+
+        try {
+            HashMap<String, Object> session = new HashMap<>();
+            session.put("email", email);
+            session.put("codigo", codigo);
+            session.put("password", password);
+            session = new Client().sentMessage("/cambiarContrasena", session);
+
+            boolean exito = (boolean) session.get("exito");
+            if (exito) {
+                mostrarAviso(TipoAviso.EXITO, "Contraseña cambiada", "Ya puedes iniciar sesión con la contraseña nueva.");
+                txtCorreo.setText(email);
+                limpiarRecuperar();
+                cardLayout.show(pnlContenedorPrincipal, "PANTALLA_LOGIN");
+            } else {
+                mostrarAviso(TipoAviso.ERROR, "No se ha podido cambiar la contraseña", (String) session.get("error"));
+            }
+        } catch (Exception ex) {
+            mostrarError(ex);
+        }
+    }
+
+    // Vacía los campos de la pantalla de recuperar contraseña
+    private void limpiarRecuperar() {
+        txtRecCorreo.setText("");
+        txtRecCodigo.setText("");
+        txtRecPassword.setText("");
+        txtRecPassword2.setText("");
+    }
+
+    // ---------------------------------------------------------------
+    // Piezas reutilizables para login y registro
+    // ---------------------------------------------------------------
+
+    // Crea la tarjeta blanca redondeada del formulario con el logo, el título y una frase debajo
     private JPanel crearTarjetaFormulario(String titulo, String subtitulo) {
         PanelRedondeado tarjeta = new PanelRedondeado(Color.WHITE, 24);
         tarjeta.setLayout(new BoxLayout(tarjeta, BoxLayout.Y_AXIS));
@@ -265,6 +424,7 @@ public class JVentana extends JFrame {
         return tarjeta;
     }
 
+    // Logo: un cuadrado azul redondeado con una "P" (como el icono de una app) y el nombre al lado
     private JPanel crearLogo() {
         JPanel fila = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
         fila.setOpaque(false);
@@ -289,13 +449,15 @@ public class JVentana extends JFrame {
         return fila;
     }
 
+    // Pone la tarjeta en el centro de la ventana sobre el fondo gris claro
     private JPanel centrarEnPantalla(JPanel tarjeta) {
-        JPanel fondo = new JPanel(new GridBagLayout());
+        JPanel fondo = new JPanel(new GridBagLayout()); // GridBagLayout centra solo a su único hijo
         fondo.setBackground(FONDO);
         fondo.add(tarjeta);
         return fondo;
     }
 
+    // Añade al formulario una etiqueta y debajo su campo de texto (dentro de una caja gris redondeada)
     private void anadirCampo(JPanel pnl, String texto, JTextField campo) {
         JLabel lbl = new JLabel(texto);
         lbl.setFont(new Font(FUENTE, Font.BOLD, 12));
@@ -312,12 +474,14 @@ public class JVentana extends JFrame {
         pnl.add(Box.createVerticalStrut(14));
     }
 
+    // Botón que ocupa todo el ancho del formulario
     private void anadirBotonAncho(JPanel pnl, JButton boton) {
         boton.setAlignmentX(Component.LEFT_ALIGNMENT);
         boton.setMaximumSize(new Dimension(Integer.MAX_VALUE, 42));
         pnl.add(boton);
     }
 
+    // Botón sin fondo ni borde, que parece un enlace azul
     private JButton crearBotonEnlace(String texto) {
         JButton boton = new JButton(texto);
         boton.setFont(new Font(FUENTE, Font.PLAIN, 13));
@@ -331,11 +495,16 @@ public class JVentana extends JFrame {
         return boton;
     }
 
+    // ---------------------------------------------------------------
+    // Pantalla principal: mapa + panel lateral
+    // ---------------------------------------------------------------
+
     private JPanel crearPanelAparcar() {
         JPanel pnl = new JPanel(new BorderLayout(18, 18));
         pnl.setBackground(FONDO);
         pnl.setBorder(new EmptyBorder(20, 28, 24, 28));
 
+        // Cabecera: logo y saludo a la izquierda, botón de cerrar sesión a la derecha
         JPanel cabecera = new JPanel(new BorderLayout());
         cabecera.setOpaque(false);
         JPanel textos = new JPanel();
@@ -362,6 +531,7 @@ public class JVentana extends JFrame {
         cabecera.add(derecha, BorderLayout.EAST);
         pnl.add(cabecera, BorderLayout.NORTH);
 
+        // Mapa dentro de una tarjeta blanca redondeada, con los botones de zoom debajo
         mapaMadrid = new MadridMapPanel();
         PanelRedondeado mapaConControles = new PanelRedondeado(Color.WHITE, 24);
         mapaConControles.setLayout(new BorderLayout());
@@ -388,10 +558,11 @@ public class JVentana extends JFrame {
         mapaConControles.add(controlesMapa, BorderLayout.SOUTH);
         pnl.add(mapaConControles, BorderLayout.CENTER);
 
-        PanelRedondeado lateral = new PanelRedondeado(Color.WHITE, 24);
+        // Panel lateral: tarjeta blanca redondeada con secciones grises dentro
+        JPanel lateral = new JPanel();
+        lateral.setOpaque(false);
         lateral.setLayout(new BoxLayout(lateral, BoxLayout.Y_AXIS));
-        lateral.setBorder(new EmptyBorder(22, 18, 20, 18));
-        lateral.setPreferredSize(new Dimension(300, 0));
+        lateral.setBorder(new EmptyBorder(0, 0, 0, 4));
 
         JLabel titulo = new JLabel("Tu aparcamiento");
         titulo.setFont(new Font(FUENTE, Font.BOLD, 21));
@@ -406,19 +577,22 @@ public class JVentana extends JFrame {
         lateral.add(descripcion);
         lateral.add(Box.createVerticalStrut(18));
 
+        // 1) Estado actual (lo primero, porque es lo que más interesa al usuario)
         JPanel estado = crearTarjeta("Estado actual");
         lblEstadoTexto = new JLabel();
         lblEstadoTexto.setFont(new Font(FUENTE, Font.PLAIN, 13));
         estado.add(lblEstadoTexto, BorderLayout.CENTER);
+        // Botón "destructivo" al estilo Apple: texto rojo sobre blanco
         btnDesaparcar = new BotonRedondeado("Ya me he marchado", Color.WHITE, new Color(255, 236, 235), ROJO);
         estado.add(btnDesaparcar, BorderLayout.SOUTH);
         btnDesaparcar.addActionListener(e -> desaparcar());
         lateral.add(estado);
         lateral.add(Box.createVerticalStrut(12));
 
+        // 2) Ubicación seleccionada y botones de acción
         JPanel ubicacion = crearTarjeta("Ubicación seleccionada");
-        txtLatitud = new JTextField("40.41680");
-        txtLongitud = new JTextField("-3.70380");
+        txtLatitud = new JTextField(LATITUD_INICIAL);
+        txtLongitud = new JTextField(LONGITUD_INICIAL);
         JPanel coordenadas = new JPanel(new GridLayout(1, 2, 8, 0));
         coordenadas.setOpaque(false);
         coordenadas.add(crearCampoConEtiqueta("Latitud", txtLatitud));
@@ -433,16 +607,42 @@ public class JVentana extends JFrame {
         lateral.add(btnAparcar);
         btnAparcar.addActionListener(e -> aparcarEnUbicacionSeleccionada());
 
+        // Botón para consultar las plazas SER del barrio del punto seleccionado en el mapa
         JButton btnVerPlazas = crearBoton("Ver plazas de esta zona", false);
         btnVerPlazas.setAlignmentX(Component.LEFT_ALIGNMENT);
         btnVerPlazas.setMaximumSize(new Dimension(Integer.MAX_VALUE, 42));
         lateral.add(Box.createVerticalStrut(8));
         lateral.add(btnVerPlazas);
         btnVerPlazas.addActionListener(e -> verPlazasDeLaZona());
+
+        // Botón para avisar de si la plaza del punto seleccionado está libre u ocupada
+        JButton btnAvisarEstado = crearBoton("Avisar del estado", false);
+        btnAvisarEstado.addActionListener(e -> avisarDelEstado());
+        JButton btnRanking = crearBoton("Ranking y puntos", false);
+        btnRanking.addActionListener(e -> verRanking());
+
+        // Botones para crear una alerta en el punto seleccionado y para ver los avisos recibidos
+        JButton btnCrearAlerta = crearBoton("Crear alerta", false);
+        btnAvisos = crearBoton("Avisos", false);
+        btnCrearAlerta.addActionListener(e -> crearAlerta());
+        btnAvisos.addActionListener(e -> verAvisos());
+        JPanel accesos = new JPanel(new GridLayout(2, 2, 8, 8));
+        accesos.setOpaque(false);
+        accesos.setAlignmentX(Component.LEFT_ALIGNMENT);
+        accesos.setMaximumSize(new Dimension(Integer.MAX_VALUE, 82));
+        accesos.add(btnAvisarEstado);
+        accesos.add(btnRanking);
+        accesos.add(btnCrearAlerta);
+        accesos.add(btnAvisos);
+        lateral.add(Box.createVerticalStrut(8));
+        lateral.add(accesos);
+        notificador = new NotificadorEscritorio(mapaMadrid.iconoLibre, this::abrirAvisosDesdeNotificacion,
+                this::actualizarBotonAvisos);
         lateral.add(Box.createVerticalStrut(12));
 
+        // 3) Información de la zona: aquí se muestra el resultado de "Ver plazas de esta zona"
         JPanel zona = crearTarjeta("Información de la zona");
-        zona.setMaximumSize(new Dimension(Integer.MAX_VALUE, 240));
+        zona.setMaximumSize(new Dimension(Integer.MAX_VALUE, 340));
         lblInfoZona = new JLabel();
         lblInfoZona.setFont(new Font(FUENTE, Font.PLAIN, 12));
         lblInfoZona.setVerticalAlignment(SwingConstants.TOP);
@@ -451,9 +651,23 @@ public class JVentana extends JFrame {
         lateral.add(Box.createVerticalGlue());
         reiniciarInfoZona();
 
-        pnl.add(lateral, BorderLayout.EAST);
+        // El contenido va con scroll, porque en ventanas bajas no cabe entero
+        JScrollPane scrollLateral = new JScrollPane(lateral);
+        scrollLateral.setBorder(null);
+        scrollLateral.setOpaque(false);
+        scrollLateral.getViewport().setOpaque(false);
+        scrollLateral.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
+        scrollLateral.getVerticalScrollBar().setPreferredSize(new Dimension(8, 0));
+        scrollLateral.getVerticalScrollBar().setUnitIncrement(16);
+        PanelRedondeado tarjetaLateral = new PanelRedondeado(Color.WHITE, 24);
+        tarjetaLateral.setLayout(new BorderLayout());
+        tarjetaLateral.setBorder(new EmptyBorder(22, 18, 20, 6));
+        tarjetaLateral.setPreferredSize(new Dimension(340, 0));
+        tarjetaLateral.add(scrollLateral, BorderLayout.CENTER);
+        pnl.add(tarjetaLateral, BorderLayout.EAST);
 
         mapaMadrid.setClickListener((lat, lon) -> {
+            // Mientras estás aparcado el coche se queda donde está
             if (estaAparcado) {
                 return;
             }
@@ -465,6 +679,7 @@ public class JVentana extends JFrame {
         return pnl;
     }
 
+    // Sección gris redondeada con un título pequeño en mayúsculas (como en los Ajustes del iPhone)
     private JPanel crearTarjeta(String titulo) {
         PanelRedondeado tarjeta = new PanelRedondeado(FONDO, 16);
         tarjeta.setLayout(new BorderLayout(0, 10));
@@ -490,6 +705,7 @@ public class JVentana extends JFrame {
         return grupo;
     }
 
+    // Mete el campo de texto dentro de una caja redondeada; el borde se pone azul al escribir
     private JPanel crearCajaCampo(JTextField campo, Color fondo) {
         PanelRedondeado caja = new PanelRedondeado(fondo, 12);
         caja.setLayout(new BorderLayout());
@@ -498,7 +714,7 @@ public class JVentana extends JFrame {
         campo.setFont(new Font(FUENTE, Font.PLAIN, 14));
         campo.setForeground(TEXTO);
         campo.setCaretColor(AZUL);
-        campo.setOpaque(false);
+        campo.setOpaque(false); // el fondo lo pinta la caja redondeada
         campo.setBorder(new EmptyBorder(8, 0, 8, 0));
         campo.addFocusListener(new FocusAdapter() {
             @Override
@@ -515,6 +731,7 @@ public class JVentana extends JFrame {
         return caja;
     }
 
+    // Botón azul (principal) o gris con texto azul (secundario), como los de Apple
     private JButton crearBoton(String texto, boolean principal) {
         if (principal) {
             return new BotonRedondeado(texto, AZUL, AZUL_OSCURO, Color.WHITE);
@@ -522,7 +739,11 @@ public class JVentana extends JFrame {
         return new BotonRedondeado(texto, GRIS_BOTON, GRIS_BOTON_OSCURO, AZUL);
     }
 
+    // Vuelve a la pantalla de login y olvida los datos del usuario
     private void cerrarSesion() {
+        notificador.parar();
+        actualizarBotonAvisos(0);
+        mapaMadrid.setPlazasLibres(new ArrayList<>());
         usuarioActual = null;
         estaAparcado = false;
         horaAparcado = "";
@@ -536,9 +757,14 @@ public class JVentana extends JFrame {
     private void reiniciarInfoZona() {
         lblInfoZona.setText("<html><div style='width:175px'><font color='#86868b'>"
                 + "Elige un punto en el mapa y pulsa <b>Ver plazas de esta zona</b> "
-                + "para saber cuántas plazas libres hay cerca.</font></div></html>");
+                + "para saber qué plazas se han liberado cerca.</font></div></html>");
     }
 
+    // ---------------------------------------------------------------
+    // Avisos y errores al estilo Apple (sustituyen a JOptionPane)
+    // ---------------------------------------------------------------
+
+    // Muestra una ventanita centrada con un icono de color, un título, el mensaje y un botón "Aceptar"
     private void mostrarAviso(TipoAviso tipo, String titulo, String mensaje) {
         Color color;
         String simbolo;
@@ -555,20 +781,21 @@ public class JVentana extends JFrame {
 
         JDialog dialogo = new JDialog(this, true);
         dialogo.setUndecorated(true);
-        dialogo.setBackground(new Color(0, 0, 0, 0));
+        dialogo.setBackground(new Color(0, 0, 0, 0)); // transparente, para que se vean las esquinas redondeadas
 
         PanelRedondeado caja = new PanelRedondeado(Color.WHITE, 26);
         caja.setColorBorde(new Color(0, 0, 0, 45));
         caja.setLayout(new BoxLayout(caja, BoxLayout.Y_AXIS));
         caja.setBorder(new EmptyBorder(24, 28, 20, 28));
 
+        // Icono: círculo de color con el símbolo en blanco
         PanelRedondeado icono = new PanelRedondeado(color, 46);
         icono.setLayout(new GridBagLayout());
         icono.setPreferredSize(new Dimension(46, 46));
         icono.setMaximumSize(new Dimension(46, 46));
         icono.setAlignmentX(Component.CENTER_ALIGNMENT);
         JLabel lblSimbolo = new JLabel(simbolo);
-        lblSimbolo.setFont(new Font(Font.DIALOG, Font.BOLD, 24));
+        lblSimbolo.setFont(new Font(Font.DIALOG, Font.BOLD, 24)); // Dialog sí tiene el símbolo ✓ en todos los sistemas
         lblSimbolo.setForeground(Color.WHITE);
         icono.add(lblSimbolo);
         caja.add(icono);
@@ -581,6 +808,7 @@ public class JVentana extends JFrame {
         caja.add(lblTitulo);
         caja.add(Box.createVerticalStrut(6));
 
+        // Se escapan los caracteres < y > para que el mensaje no se interprete como HTML
         String texto = mensaje == null ? "" : mensaje.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
         JLabel lblMensaje = new JLabel("<html><div style='width:220px; text-align:center'>" + texto + "</div></html>");
         lblMensaje.setFont(new Font(FUENTE, Font.PLAIN, 13));
@@ -595,6 +823,7 @@ public class JVentana extends JFrame {
         btnAceptar.addActionListener(e -> dialogo.dispose());
         caja.add(btnAceptar);
 
+        // Enter o Escape también cierran el aviso
         dialogo.getRootPane().setDefaultButton(btnAceptar);
         dialogo.getRootPane().registerKeyboardAction(e -> dialogo.dispose(),
                 KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0), JComponent.WHEN_IN_FOCUSED_WINDOW);
@@ -602,13 +831,21 @@ public class JVentana extends JFrame {
         dialogo.setContentPane(caja);
         dialogo.pack();
         dialogo.setLocationRelativeTo(this);
-        dialogo.setVisible(true);
+        dialogo.setVisible(true); // al ser modal, el programa espera aquí hasta que se cierra
     }
 
     private void aparcarEnUbicacionSeleccionada() {
+        if (!hayPuntoElegido()) {
+            mostrarAviso(TipoAviso.AVISO, "Elige un punto", "Pulsa en el mapa dónde has aparcado.");
+            return;
+        }
         try {
             double lat = Double.parseDouble(txtLatitud.getText().trim());
             double lon = Double.parseDouble(txtLongitud.getText().trim());
+            if (!confirmarAparcamiento(lat, lon)) {
+                return;
+            }
+
             int idUser = Integer.parseInt(usuarioActual.getId());
             HashMap<String, Object> session = new HashMap<>();
             session.put("idUsuario", idUser);
@@ -618,13 +855,10 @@ public class JVentana extends JFrame {
             if ((boolean) session.get("exito")) {
                 horaAparcado = LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm"));
                 estaAparcado = true;
-                mapaMadrid.setMyCar(lat, lon);
                 actualizarEstadoVisual();
                 cargarAparcamientosEnMapa();
-            } else if (session.get("error") != null) {
-                mostrarAviso(TipoAviso.AVISO, "No puedes aparcar aquí", (String) session.get("error"));
             } else {
-                mostrarAviso(TipoAviso.ERROR, "Algo ha ido mal", "No se ha podido registrar el aparcamiento.");
+                mostrarAviso(TipoAviso.AVISO, "No puedes aparcar aquí", (String) session.get("error"));
             }
         } catch (NumberFormatException ex) {
             mostrarAviso(TipoAviso.AVISO, "Coordenadas no válidas", "Introduce coordenadas numéricas válidas.");
@@ -633,11 +867,52 @@ public class JVentana extends JFrame {
         }
     }
 
+    // Marca el punto en el mapa y pregunta si es el correcto. Devuelve false si se cancela
+    private boolean confirmarAparcamiento(double lat, double lon) {
+        mapaMadrid.setMyCar(lat, lon);
+        if (!mapaMadrid.seVe(lat, lon)) {
+            mapaMadrid.centrarEn(lat, lon);
+        }
+
+        PanelRedondeado caja = new PanelRedondeado(Color.WHITE, 26);
+        JDialog dialogo = crearDialogo(caja, "¿Has aparcado aquí?");
+        JLabel lblPunto = new JLabel(String.format(Locale.US, "Punto marcado: %.5f, %.5f", lat, lon));
+        lblPunto.setFont(new Font(FUENTE, Font.PLAIN, 13));
+        lblPunto.setForeground(TEXTO_SUAVE);
+        lblPunto.setAlignmentX(Component.LEFT_ALIGNMENT);
+        caja.add(lblPunto);
+        caja.add(Box.createVerticalStrut(18));
+
+        boolean[] confirmado = {false};
+        JButton btnCancelar = crearBoton("Cancelar", false);
+        JButton btnConfirmar = crearBoton("Confirmar", true);
+        btnCancelar.addActionListener(e -> dialogo.dispose());
+        btnConfirmar.addActionListener(e -> {
+            confirmado[0] = true;
+            dialogo.dispose();
+        });
+        JPanel botones = new JPanel(new GridLayout(1, 2, 8, 0));
+        botones.setOpaque(false);
+        botones.setAlignmentX(Component.LEFT_ALIGNMENT);
+        botones.add(btnCancelar);
+        botones.add(btnConfirmar);
+        caja.add(botones);
+
+        dialogo.getRootPane().setDefaultButton(btnConfirmar);
+        dialogo.pack();
+        dialogo.setLocationRelativeTo(btnAparcar); // para no tapar el punto en el mapa
+        dialogo.setVisible(true);
+        return confirmado[0];
+    }
+
+    // Muestra el motivo del fallo: o no hay conexión con el servidor, o el servidor ha tenido un error
     private void mostrarError(Exception ex) {
         String motivo = ex.getMessage() != null ? ex.getMessage() : "Error desconocido.";
         mostrarAviso(TipoAviso.ERROR, "Algo ha ido mal", motivo);
     }
 
+    // Pide al servidor la información SER del barrio de las coordenadas seleccionadas
+    // (las que se rellenan al pulsar en el mapa) y la muestra en la tarjeta "Información de la zona"
     private void verPlazasDeLaZona() {
         try {
             double lat = Double.parseDouble(txtLatitud.getText().trim());
@@ -647,28 +922,430 @@ public class JVentana extends JFrame {
             session.put("longitud", lon);
             session = new Client().sentMessage("/infoBarrio", session);
 
+            // Se usa HTML dentro del JLabel para poder poner negritas, colores y saltos de línea.
+            // Si el servidor devuelve "error" es que no hay plazas SER cerca
+            String barrio;
             if (session.get("error") != null) {
-                lblInfoZona.setText("<html><div style='width:175px'>"
-                        + "Esta zona no tiene plazas reguladas (SER) registradas.</div></html>");
-                return;
+                barrio = "Esta zona no tiene plazas reguladas (SER) registradas.";
+            } else {
+                barrio = "<b>" + session.get("barrio") + "</b> <font color='#86868b'>(" + session.get("distrito") + ")</font>"
+                        + "<br>Plazas SER: <b>" + session.get("totalPlazas") + "</b>"
+                        + "<br><font color='#34c759'>●</font> " + session.get("plazasVerdes") + " verdes"
+                        + " &nbsp; <font color='#0071e3'>●</font> " + session.get("plazasAzules") + " azules"
+                        + " &nbsp; <font color='#86868b'>●</font> " + session.get("plazasOtras") + " otras"
+                        + "<br>Coches de ParkNow ahora: <b>" + session.get("cochesAparcados") + "</b>";
+            }
+            cargarAparcamientosEnMapa();
+            lblInfoZona.setText("<html><div style='width:175px'>" + barrio + "<br><br>"
+                    + textoPlazasLibres(pedirPlazasLibres(lat, lon)) + "</div></html>");
+            mostrarInfoZona();
+        } catch (NumberFormatException ex) {
+            mostrarAviso(TipoAviso.AVISO, "Coordenadas no válidas", "Introduce coordenadas numéricas válidas.");
+        } catch (Exception ex) {
+            // Si el servidor no responde o falla, avisamos pero la aplicación sigue abierta
+            mostrarError(ex);
+        }
+    }
+
+    // Pide las plazas liberadas hace poco cerca del punto y las pinta en verde en el mapa
+    @SuppressWarnings("unchecked")
+    private List<PlazaLibre> pedirPlazasLibres(double lat, double lon) {
+        HashMap<String, Object> session = new HashMap<>();
+        session.put("latitud", lat);
+        session.put("longitud", lon);
+        session = new Client().sentMessage("/getPlazasLibres", session);
+        List<PlazaLibre> plazas = (List<PlazaLibre>) session.get("plazas");
+        mapaMadrid.setPlazasLibres(plazas);
+        return plazas;
+    }
+
+    // Resume las plazas liberadas cerca: cuántas hay y las tres más cercanas
+    private String textoPlazasLibres(List<PlazaLibre> plazas) {
+        if (plazas.isEmpty()) {
+            return "Nadie ha comunicado una plaza libre a menos de 300 m en los últimos 10 minutos.";
+        }
+        StringBuilder texto = new StringBuilder("<font size='+2' color='#34c759'><b>" + plazas.size() + "</b></font> "
+                + (plazas.size() == 1 ? "plaza liberada" : "plazas liberadas") + " a menos de 300 m");
+        for (PlazaLibre plaza : plazas.subList(0, Math.min(3, plazas.size()))) {
+            texto.append("<br><font color='#34c759'>●</font> a ").append(plaza.getDistanciaMetros()).append(" m, ")
+                    .append(NotificadorEscritorio.textoHace(plaza.getMinutos()));
+        }
+        return texto + "<br><font color='#86868b' size='-1'>Últimos 10 minutos. "
+                + "Puede que ya se hayan ocupado.</font>";
+    }
+
+    // Baja el scroll del panel lateral hasta la información de la zona.
+    // Se hace con invokeLater para que Swing calcule antes el tamaño del texto nuevo
+    private void mostrarInfoZona() {
+        SwingUtilities.invokeLater(() -> lblInfoZona.scrollRectToVisible(
+                new Rectangle(0, 0, lblInfoZona.getWidth(), lblInfoZona.getHeight())));
+    }
+
+    // Devuelve false si no hay nada marcado en el mapa y siguen escritas las coordenadas iniciales
+    private boolean hayPuntoElegido() {
+        return mapaMadrid.myLatitude != null
+                || !txtLatitud.getText().trim().equals(LATITUD_INICIAL)
+                || !txtLongitud.getText().trim().equals(LONGITUD_INICIAL);
+    }
+
+    // Pregunta si la plaza seleccionada está libre u ocupada y envía el aviso al servidor
+    private void avisarDelEstado() {
+        if (!hayPuntoElegido()) {
+            mostrarAviso(TipoAviso.AVISO, "Elige un punto", "Pulsa en el mapa la plaza de la que quieres avisar.");
+            return;
+        }
+        try {
+            double lat = Double.parseDouble(txtLatitud.getText().trim());
+            double lon = Double.parseDouble(txtLongitud.getText().trim());
+            EstadoPlaza estado = pedirEstadoPlaza();
+            if (estado == null) {
+                return; // ha cancelado: no se envía nada
             }
 
-            lblInfoZona.setText("<html><div style='width:175px'>"
-                    + "<b>" + session.get("barrio") + "</b> <font color='#86868b'>(" + session.get("distrito") + ")</font>"
-                    + "<br><br><font size='+2' color='#34c759'><b>" + session.get("plazasLibres") + "</b></font>"
-                    + " plazas libres estimadas"
-                    + "<br><br>Plazas SER: <b>" + session.get("totalPlazas") + "</b>"
-                    + "<br><font color='#34c759'>●</font> " + session.get("plazasVerdes") + " verdes"
-                    + " &nbsp; <font color='#0071e3'>●</font> " + session.get("plazasAzules") + " azules"
-                    + " &nbsp; <font color='#86868b'>●</font> " + session.get("plazasOtras") + " otras"
-                    + "<br>Coches de ParkNow ahora: <b>" + session.get("cochesAparcados") + "</b>"
-                    + "<br><br><font color='#86868b' size='-1'>Estimación basada en datos del Ayuntamiento "
-                    + "y en los usuarios de ParkNow.</font></div></html>");
+            HashMap<String, Object> session = new HashMap<>();
+            session.put("idUsuario", Integer.parseInt(usuarioActual.getId()));
+            session.put("latitud", lat);
+            session.put("longitud", lon);
+            session.put("estado", estado.name());
+            session = new Client().sentMessage("/notificarEstado", session);
+
+            String mensaje = (String) session.get("mensaje");
+            if (session.get("puntosGanados") != null) {
+                mostrarAviso(TipoAviso.EXITO, "¡Gracias por colaborar!", mensaje);
+            } else if ((boolean) session.get("exito")) {
+                mostrarAviso(TipoAviso.AVISO, "Aviso enviado", mensaje);
+            } else {
+                mostrarAviso(TipoAviso.AVISO, "Aviso repetido", mensaje);
+            }
+            cargarAvisosEnMapa();
         } catch (NumberFormatException ex) {
             mostrarAviso(TipoAviso.AVISO, "Coordenadas no válidas", "Introduce coordenadas numéricas válidas.");
         } catch (Exception ex) {
             mostrarError(ex);
         }
+    }
+
+    // Ventanita con las opciones "Libre" y "Ocupada". Devuelve la elegida, o null si se cancela
+    private EstadoPlaza pedirEstadoPlaza() {
+        JDialog dialogo = new JDialog(this, true);
+        dialogo.setUndecorated(true);
+        dialogo.setBackground(new Color(0, 0, 0, 0)); // transparente, para que se vean las esquinas redondeadas
+
+        PanelRedondeado caja = new PanelRedondeado(Color.WHITE, 26);
+        caja.setColorBorde(new Color(0, 0, 0, 45));
+        caja.setLayout(new BoxLayout(caja, BoxLayout.Y_AXIS));
+        caja.setBorder(new EmptyBorder(24, 28, 20, 28));
+
+        JLabel lblTitulo = new JLabel("¿Cómo está la plaza?");
+        lblTitulo.setFont(new Font(FUENTE, Font.BOLD, 15));
+        lblTitulo.setForeground(TEXTO);
+        lblTitulo.setAlignmentX(Component.LEFT_ALIGNMENT);
+        caja.add(lblTitulo);
+        caja.add(Box.createVerticalStrut(12));
+
+        JRadioButton rbLibre = crearOpcion("Libre");
+        JRadioButton rbOcupada = crearOpcion("Ocupada");
+        ButtonGroup grupo = new ButtonGroup(); // solo se puede marcar una de las dos
+        grupo.add(rbLibre);
+        grupo.add(rbOcupada);
+        caja.add(rbLibre);
+        caja.add(Box.createVerticalStrut(6));
+        caja.add(rbOcupada);
+        caja.add(Box.createVerticalStrut(18));
+
+        JButton btnCancelar = crearBoton("Cancelar", false);
+        JButton btnConfirmar = crearBoton("Confirmar", true);
+        btnConfirmar.setEnabled(false); // hasta que se elige una opción
+        rbLibre.addActionListener(e -> btnConfirmar.setEnabled(true));
+        rbOcupada.addActionListener(e -> btnConfirmar.setEnabled(true));
+
+        JPanel botones = new JPanel(new GridLayout(1, 2, 8, 0));
+        botones.setOpaque(false);
+        botones.setAlignmentX(Component.LEFT_ALIGNMENT);
+        botones.add(btnCancelar);
+        botones.add(btnConfirmar);
+        caja.add(botones);
+
+        // Se guarda en un array porque una lambda no puede cambiar una variable local
+        EstadoPlaza[] elegido = {null};
+        btnConfirmar.addActionListener(e -> {
+            elegido[0] = rbLibre.isSelected() ? EstadoPlaza.LIBRE : EstadoPlaza.OCUPADA;
+            dialogo.dispose();
+        });
+        btnCancelar.addActionListener(e -> dialogo.dispose());
+
+        // Enter confirma y Escape cancela
+        dialogo.getRootPane().setDefaultButton(btnConfirmar);
+        dialogo.getRootPane().registerKeyboardAction(e -> dialogo.dispose(),
+                KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0), JComponent.WHEN_IN_FOCUSED_WINDOW);
+
+        dialogo.setContentPane(caja);
+        dialogo.pack();
+        dialogo.setLocationRelativeTo(this);
+        dialogo.setVisible(true); // al ser modal, el programa espera aquí hasta que se cierra
+        return elegido[0];
+    }
+
+    // Pide los puntos del conductor y el ranking al servidor y los enseña
+    @SuppressWarnings("unchecked")
+    private void verRanking() {
+        try {
+            HashMap<String, Object> session = new HashMap<>();
+            session.put("idUsuario", Integer.parseInt(usuarioActual.getId()));
+            session = new Client().sentMessage("/getRanking", session);
+
+            PanelRedondeado caja = new PanelRedondeado(Color.WHITE, 26);
+            JDialog dialogo = crearDialogo(caja, "Ranking y mis puntos");
+            caja.add(new PanelRanking((Customer) session.get("conductor"), (List<Customer>) session.get("ranking")));
+            caja.add(Box.createVerticalStrut(14));
+            JButton btnVolver = crearBoton("Volver", true);
+            btnVolver.addActionListener(e -> dialogo.dispose());
+            anadirBotonAncho(caja, btnVolver);
+            dialogo.getRootPane().setDefaultButton(btnVolver);
+            mostrarDialogo(dialogo);
+        } catch (Exception ex) {
+            mostrarError(ex);
+        }
+    }
+
+    // ---------------------------------------------------------------
+    // Alertas y avisos de plaza liberada
+    // ---------------------------------------------------------------
+
+    // Crea una alerta en el punto seleccionado, con el radio que elija el conductor
+    private void crearAlerta() {
+        if (!hayPuntoElegido()) {
+            mostrarAviso(TipoAviso.AVISO, "Elige un punto", "Pulsa en el mapa dónde quieres aparcar.");
+            return;
+        }
+        try {
+            double lat = Double.parseDouble(txtLatitud.getText().trim());
+            double lon = Double.parseDouble(txtLongitud.getText().trim());
+            Integer radio = pedirRadio();
+            if (radio == null) {
+                return; // ha cancelado: no se crea nada
+            }
+
+            HashMap<String, Object> session = new HashMap<>();
+            session.put("idUsuario", Integer.parseInt(usuarioActual.getId()));
+            session.put("latitud", lat);
+            session.put("longitud", lon);
+            session.put("radio", radio);
+            session = new Client().sentMessage("/crearAlerta", session);
+
+            if (session.get("error") != null) {
+                mostrarAviso(TipoAviso.AVISO, "No se ha creado la alerta", (String) session.get("error"));
+            } else {
+                mostrarAviso(TipoAviso.EXITO, "Alerta creada",
+                        "Te avisaremos cuando se libere una plaza a menos de " + radio + " m de ese punto.");
+            }
+        } catch (NumberFormatException ex) {
+            mostrarAviso(TipoAviso.AVISO, "Coordenadas no válidas", "Introduce coordenadas numéricas válidas.");
+        } catch (Exception ex) {
+            mostrarError(ex);
+        }
+    }
+
+    // Pregunta el radio de la alerta. Devuelve los metros, o null si se cancela
+    private Integer pedirRadio() {
+        PanelRedondeado caja = new PanelRedondeado(Color.WHITE, 26);
+        JDialog dialogo = crearDialogo(caja, "¿A qué distancia te sirve una plaza?");
+
+        int[] radios = {100, 200, 300, 500};
+        ButtonGroup grupo = new ButtonGroup();
+        Integer[] elegido = {null}; // en un array porque una lambda no puede cambiar una variable local
+        int[] marcado = {200};
+        for (int radio : radios) {
+            JRadioButton opcion = crearOpcion("A menos de " + radio + " m");
+            opcion.setSelected(radio == marcado[0]);
+            opcion.addActionListener(e -> marcado[0] = radio);
+            grupo.add(opcion);
+            caja.add(opcion);
+            caja.add(Box.createVerticalStrut(6));
+        }
+        caja.add(Box.createVerticalStrut(12));
+
+        JButton btnCancelar = crearBoton("Cancelar", false);
+        JButton btnCrear = crearBoton("Crear alerta", true);
+        btnCancelar.addActionListener(e -> dialogo.dispose());
+        btnCrear.addActionListener(e -> {
+            elegido[0] = marcado[0];
+            dialogo.dispose();
+        });
+        JPanel botones = new JPanel(new GridLayout(1, 2, 8, 0));
+        botones.setOpaque(false);
+        botones.setAlignmentX(Component.LEFT_ALIGNMENT);
+        botones.add(btnCancelar);
+        botones.add(btnCrear);
+        caja.add(botones);
+
+        dialogo.getRootPane().setDefaultButton(btnCrear);
+        mostrarDialogo(dialogo);
+        return elegido[0];
+    }
+
+    // Pide los avisos y las alertas al servidor y los enseña. Al abrirlos quedan leídos
+    @SuppressWarnings("unchecked")
+    private void verAvisos() {
+        try {
+            HashMap<String, Object> session = new HashMap<>();
+            session.put("idUsuario", Integer.parseInt(usuarioActual.getId()));
+            session = new Client().sentMessage("/leerAvisos", session);
+            actualizarBotonAvisos(0);
+            mostrarAvisosYAlertas((List<AvisoPlaza>) session.get("avisos"),
+                    (List<AlertaPlaza>) session.get("alertas"));
+        } catch (Exception ex) {
+            mostrarError(ex);
+        }
+    }
+
+    // Se llama al pulsar la notificación del escritorio
+    private void abrirAvisosDesdeNotificacion() {
+        if (usuarioActual == null) {
+            return;
+        }
+        setExtendedState(getExtendedState() & ~Frame.ICONIFIED);
+        toFront();
+        // Si ya hay un diálogo abierto no se abre otro encima
+        for (Window ventana : getOwnedWindows()) {
+            if (ventana instanceof JDialog && ventana.isVisible()) {
+                return;
+            }
+        }
+        verAvisos();
+    }
+
+    private void mostrarAvisosYAlertas(List<AvisoPlaza> avisos, List<AlertaPlaza> alertas) {
+        PanelRedondeado caja = new PanelRedondeado(Color.WHITE, 26);
+        JDialog dialogo = crearDialogo(caja, "Avisos de plazas liberadas");
+
+        JPanel lista = new JPanel();
+        lista.setLayout(new BoxLayout(lista, BoxLayout.Y_AXIS));
+        lista.setBackground(Color.WHITE);
+
+        if (avisos.isEmpty()) {
+            anadirFila(lista, "No tienes avisos de las últimas 24 horas.", null);
+        }
+        for (AvisoPlaza aviso : avisos) {
+            JButton btnVer = crearBoton("Ver", false);
+            btnVer.addActionListener(e -> {
+                dialogo.dispose();
+                mapaMadrid.centrarEn(aviso.getLatitud(), aviso.getLongitud());
+            });
+            anadirFila(lista, (aviso.isLeido() ? "" : "<font color='#0071e3'>●</font> ")
+                    + "Plaza a <b>" + aviso.getDistanciaMetros() + " m</b> de tu alerta<br><font color='#86868b'>"
+                    + NotificadorEscritorio.textoHace(aviso.getMinutos()) + "</font>", btnVer);
+        }
+
+        lista.add(Box.createVerticalStrut(10));
+        JLabel tituloAlertas = new JLabel("Tus alertas");
+        tituloAlertas.setFont(new Font(FUENTE, Font.BOLD, 15));
+        tituloAlertas.setForeground(TEXTO);
+        tituloAlertas.setAlignmentX(Component.LEFT_ALIGNMENT);
+        lista.add(tituloAlertas);
+        lista.add(Box.createVerticalStrut(8));
+        if (alertas.isEmpty()) {
+            anadirFila(lista, "No tienes ninguna alerta. Elige un punto en el mapa y pulsa <b>Crear alerta</b>.", null);
+        }
+        for (AlertaPlaza alerta : alertas) {
+            JButton btnQuitar = new BotonRedondeado("Quitar", Color.WHITE, new Color(255, 236, 235), ROJO);
+            btnQuitar.addActionListener(e -> {
+                if (desactivarAlerta(alerta.getId())) {
+                    btnQuitar.setText("Quitada");
+                    btnQuitar.setEnabled(false);
+                }
+            });
+            anadirFila(lista, "A menos de <b>" + alerta.getRadioMetros() + " m</b><br><font color='#86868b'>"
+                    + String.format(Locale.US, "%.5f, %.5f", alerta.getLatitud(), alerta.getLongitud())
+                    + "</font>", btnQuitar);
+        }
+
+        JScrollPane scroll = new JScrollPane(lista);
+        scroll.setBorder(null);
+        scroll.setAlignmentX(Component.LEFT_ALIGNMENT);
+        scroll.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
+        scroll.getVerticalScrollBar().setUnitIncrement(16);
+        scroll.setPreferredSize(new Dimension(340, Math.min(380, lista.getPreferredSize().height + 4)));
+        caja.add(scroll);
+        caja.add(Box.createVerticalStrut(14));
+
+        JButton btnCerrar = crearBoton("Cerrar", true);
+        btnCerrar.addActionListener(e -> dialogo.dispose());
+        anadirBotonAncho(caja, btnCerrar);
+        dialogo.getRootPane().setDefaultButton(btnCerrar);
+        mostrarDialogo(dialogo);
+    }
+
+    // Añade a la lista una fila con un texto y, si hay, un botón a la derecha
+    private void anadirFila(JPanel lista, String html, JButton boton) {
+        JPanel fila = new JPanel(new BorderLayout(10, 0));
+        fila.setOpaque(false);
+        fila.setAlignmentX(Component.LEFT_ALIGNMENT);
+        JLabel texto = new JLabel("<html><div style='width:165px'>" + html + "</div></html>");
+        texto.setFont(new Font(FUENTE, Font.PLAIN, 13));
+        texto.setForeground(TEXTO);
+        fila.add(texto, BorderLayout.CENTER);
+        if (boton != null) {
+            fila.add(boton, BorderLayout.EAST);
+        }
+        fila.setMaximumSize(new Dimension(Integer.MAX_VALUE, fila.getPreferredSize().height));
+        lista.add(fila);
+        lista.add(Box.createVerticalStrut(8));
+    }
+
+    private boolean desactivarAlerta(int idAlerta) {
+        try {
+            HashMap<String, Object> session = new HashMap<>();
+            session.put("idUsuario", Integer.parseInt(usuarioActual.getId()));
+            session.put("idAlerta", idAlerta);
+            session = new Client().sentMessage("/desactivarAlerta", session);
+            return (boolean) session.get("exito");
+        } catch (Exception ex) {
+            mostrarError(ex);
+            return false;
+        }
+    }
+
+    private void actualizarBotonAvisos(int pendientes) {
+        btnAvisos.setText(pendientes == 0 ? "Avisos" : "Avisos (" + pendientes + ")");
+    }
+
+    // Prepara una ventanita redondeada con un título. Escape la cierra
+    private JDialog crearDialogo(PanelRedondeado caja, String titulo) {
+        JDialog dialogo = new JDialog(this, true);
+        dialogo.setUndecorated(true);
+        dialogo.setBackground(new Color(0, 0, 0, 0)); // transparente, para que se vean las esquinas redondeadas
+        caja.setColorBorde(new Color(0, 0, 0, 45));
+        caja.setLayout(new BoxLayout(caja, BoxLayout.Y_AXIS));
+        caja.setBorder(new EmptyBorder(24, 28, 20, 28));
+
+        JLabel lblTitulo = new JLabel(titulo);
+        lblTitulo.setFont(new Font(FUENTE, Font.BOLD, 15));
+        lblTitulo.setForeground(TEXTO);
+        lblTitulo.setAlignmentX(Component.LEFT_ALIGNMENT);
+        caja.add(lblTitulo);
+        caja.add(Box.createVerticalStrut(12));
+
+        dialogo.getRootPane().registerKeyboardAction(e -> dialogo.dispose(),
+                KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0), JComponent.WHEN_IN_FOCUSED_WINDOW);
+        dialogo.setContentPane(caja);
+        return dialogo;
+    }
+
+    private void mostrarDialogo(JDialog dialogo) {
+        dialogo.pack();
+        dialogo.setLocationRelativeTo(this);
+        dialogo.setVisible(true); // al ser modal, el programa espera aquí hasta que se cierra
+    }
+
+    private JRadioButton crearOpcion(String texto) {
+        JRadioButton opcion = new JRadioButton(texto);
+        opcion.setFont(new Font(FUENTE, Font.PLAIN, 14));
+        opcion.setForeground(TEXTO);
+        opcion.setOpaque(false);
+        opcion.setFocusPainted(false);
+        opcion.setAlignmentX(Component.LEFT_ALIGNMENT);
+        return opcion;
     }
 
     private void desaparcar() {
@@ -738,8 +1415,43 @@ public class JVentana extends JFrame {
         String aparcamientos = (String) session.get("aparcamientos");
         if (mapaMadrid != null) {
             mapaMadrid.setMarkers(leerCochesActivos(aparcamientos));
+            mapaMadrid.setPlazasLibres(new ArrayList<>()); // las de una consulta anterior pueden ser antiguas
         }
+        cargarAvisosEnMapa();
         return aparcamientos;
+    }
+
+    // Pinta en el mapa los avisos de los últimos 10 minutos.
+    // Si falla, el resto de la pantalla sigue funcionando: solo no se actualizan los avisos
+    @SuppressWarnings("unchecked")
+    private void cargarAvisosEnMapa() {
+        try {
+            HashMap<String, Object> session = new Client().sentMessage("/getAvisosRecientes", new HashMap<>());
+            mapaMadrid.setAvisos(leerAvisos((List<Map<String, Object>>) session.get("avisos")));
+        } catch (RuntimeException ex) {
+            System.err.println("No se pudieron cargar los avisos: " + ex.getMessage());
+        }
+    }
+
+    // Elige el color de cada aviso. Los rechazados no se pintan
+    private List<AvisoMarker> leerAvisos(List<Map<String, Object>> avisos) {
+        List<AvisoMarker> marcas = new ArrayList<>();
+        for (Map<String, Object> aviso : avisos) {
+            String validacion = (String) aviso.get("estadoValidacion");
+            if (validacion.equals(EstadoValidacion.RECHAZADO.name())) {
+                continue;
+            }
+            Color color;
+            if (validacion.equals(EstadoValidacion.PENDIENTE.name())) {
+                color = MadridMapPanel.COLOR_SIN_CONFIRMAR;
+            } else if (aviso.get("estadoNotificado").equals(EstadoPlaza.LIBRE.name())) {
+                color = MadridMapPanel.COLOR_LIBRE;
+            } else {
+                color = MadridMapPanel.COLOR_OCUPADA;
+            }
+            marcas.add(new AvisoMarker((double) aviso.get("latitud"), (double) aviso.get("longitud"), color));
+        }
+        return marcas;
     }
 
     private List<ParkingMarker> leerCochesActivos(String texto) {
@@ -768,13 +1480,32 @@ public class JVentana extends JFrame {
         }
     }
 
+    // Aviso de un conductor: se pinta como un círculo del color de su estado
+    private static class AvisoMarker {
+        private final double latitud;
+        private final double longitud;
+        private final Color color;
+
+        private AvisoMarker(double latitud, double longitud, Color color) {
+            this.latitud = latitud;
+            this.longitud = longitud;
+            this.color = color;
+        }
+    }
+
     private static class MadridMapPanel extends JPanel {
+        private static final Color COLOR_LIBRE = new Color(35, 165, 85);
+        private static final Color COLOR_OCUPADA = new Color(220, 55, 55);
+        private static final Color COLOR_SIN_CONFIRMAR = new Color(142, 142, 147);
+
         private static final double LAT_MIN = 40.30;
         private static final double LAT_MAX = 40.50;
         private static final double LON_MIN = -3.85;
         private static final double LON_MAX = -3.55;
 
         private List<ParkingMarker> markers = new ArrayList<>();
+        private List<AvisoMarker> avisos = new ArrayList<>();
+        private List<PlazaLibre> plazasLibres = new ArrayList<>();
         private MapClickListener clickListener;
         private Double myLatitude;
         private Double myLongitude;
@@ -795,7 +1526,7 @@ public class JVentana extends JFrame {
             iconoMio = cargarIcono("/markers/mi_parking.png");
             setPreferredSize(new Dimension(640, 470));
             setMinimumSize(new Dimension(620, 420));
-            setOpaque(false);
+            setOpaque(false); // las esquinas quedan transparentes para que el mapa se vea redondeado
             setToolTipText("Pulsa en el mapa para elegir una coordenada");
             setBackground(new Color(238, 241, 238));
             java.awt.event.MouseAdapter raton = new java.awt.event.MouseAdapter() {
@@ -839,6 +1570,28 @@ public class JVentana extends JFrame {
         private void setMarkers(List<ParkingMarker> markers) {
             this.markers = markers;
             repaint();
+        }
+
+        private void setAvisos(List<AvisoMarker> avisos) {
+            this.avisos = avisos;
+            repaint();
+        }
+
+        private void setPlazasLibres(List<PlazaLibre> plazasLibres) {
+            this.plazasLibres = plazasLibres;
+            repaint();
+        }
+
+        // Mueve el mapa a un punto y lo acerca para que se vea bien la calle
+        private void centrarEn(double latitud, double longitud) {
+            zoom = Math.max(zoom, 3);
+            centroLatitud = latitud;
+            centroLongitud = longitud;
+            repaint();
+        }
+
+        private boolean seVe(double latitud, double longitud) {
+            return contains(xDesdeLongitud(longitud), yDesdeLatitud(latitud));
         }
 
         private void setMyCar(Double latitude, Double longitude) {
@@ -991,6 +1744,7 @@ public class JVentana extends JFrame {
         protected void paintComponent(Graphics graphics) {
             super.paintComponent(graphics);
             Graphics2D g = (Graphics2D) graphics.create();
+            // Todo lo que se dibuje a partir de aquí queda recortado con las esquinas redondeadas
             g.clip(new java.awt.geom.RoundRectangle2D.Double(0, 0, getWidth(), getHeight(), 18, 18));
             g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
             dibujarTeselas(g);
@@ -1018,6 +1772,13 @@ public class JVentana extends JFrame {
                     dibujarCoche(g, x, y, false);
                 }
             }
+            // Resultado de "Ver plazas de esta zona"
+            for (PlazaLibre plaza : plazasLibres) {
+                dibujarPlazaLibre(g, xDesdeLongitud(plaza.getLongitud()), yDesdeLatitud(plaza.getLatitud()));
+            }
+            for (AvisoMarker aviso : avisos) {
+                dibujarAviso(g, xDesdeLongitud(aviso.longitud), yDesdeLatitud(aviso.latitud), aviso.color);
+            }
             if (myLatitude != null && myLongitude != null) {
                 int x = xDesdeLongitud(myLongitude);
                 int y = yDesdeLatitud(myLatitude);
@@ -1035,6 +1796,14 @@ public class JVentana extends JFrame {
             dibujarIcono(g, x, y, iconoLibre);
         }
 
+        // Círculo de color con el borde blanco, centrado en el punto
+        private void dibujarAviso(Graphics2D g, int x, int y, Color color) {
+            g.setColor(Color.WHITE);
+            g.fillOval(x - 10, y - 10, 20, 20);
+            g.setColor(color);
+            g.fillOval(x - 8, y - 8, 16, 16);
+        }
+
         private void dibujarIcono(Graphics2D g, int x, int y, BufferedImage icono) {
             int tamano = 46;
             g.drawImage(icono, x - tamano / 2, y - tamano, tamano, tamano, null);
@@ -1044,14 +1813,14 @@ public class JVentana extends JFrame {
             int x = getWidth() - 172;
             int y = 8;
             g.setColor(new Color(255, 255, 255, 225));
-            g.fillRoundRect(x, y, 164, 67, 16, 16);
+            g.fillRoundRect(x, y, 164, 87, 16, 16);
             g.setColor(new Color(0, 0, 0, 30));
-            g.drawRoundRect(x, y, 164, 67, 16, 16);
+            g.drawRoundRect(x, y, 164, 87, 16, 16);
             g.setColor(TEXTO);
             g.setFont(g.getFont().deriveFont(Font.BOLD, 11f));
             g.drawString("Estado de las plazas", x + 10, y + 15);
             g.setFont(g.getFont().deriveFont(Font.PLAIN, 11f));
-            g.setColor(new Color(220, 55, 55));
+            g.setColor(COLOR_OCUPADA);
             g.fillOval(x + 11, y + 23, 12, 12);
             g.setColor(Color.DARK_GRAY);
             g.drawString("Ocupada", x + 30, y + 33);
@@ -1059,21 +1828,26 @@ public class JVentana extends JFrame {
             g.fillOval(x + 85, y + 23, 12, 12);
             g.setColor(Color.DARK_GRAY);
             g.drawString("La mía", x + 103, y + 33);
-            g.setColor(new Color(35, 165, 85));
+            g.setColor(COLOR_LIBRE);
             g.fillRoundRect(x + 11, y + 43, 12, 12, 3, 3);
             g.setColor(Color.DARK_GRAY);
             g.drawString("Libre", x + 30, y + 53);
+            g.setColor(COLOR_SIN_CONFIRMAR);
+            g.fillOval(x + 11, y + 63, 12, 12);
+            g.setColor(Color.DARK_GRAY);
+            g.drawString("Sin confirmar", x + 30, y + 73);
         }
     }
 
-    private static class PanelRedondeado extends JPanel {
+    // Panel con las esquinas redondeadas: se usa para las tarjetas, las cajas de texto y los iconos
+    static class PanelRedondeado extends JPanel {
         private final int radio;
-        private Color colorBorde;
+        private Color colorBorde; // null = sin borde
 
-        private PanelRedondeado(Color fondo, int radio) {
+        PanelRedondeado(Color fondo, int radio) {
             this.radio = radio;
             setBackground(fondo);
-            setOpaque(false);
+            setOpaque(false); // el fondo lo pintamos nosotros, redondeado
         }
 
         private void setColorBorde(Color colorBorde) {
@@ -1096,6 +1870,7 @@ public class JVentana extends JFrame {
         }
     }
 
+    // Botón con las esquinas redondeadas que se oscurece al pasar el ratón por encima
     private static class BotonRedondeado extends JButton {
         private final Color colorNormal;
         private final Color colorEncima;
@@ -1107,7 +1882,7 @@ public class JVentana extends JFrame {
             this.colorEncima = colorEncima;
             setForeground(colorTexto);
             setFont(new Font(FUENTE, Font.BOLD, 13));
-            setContentAreaFilled(false);
+            setContentAreaFilled(false); // así Swing no pinta el fondo cuadrado
             setBorderPainted(false);
             setFocusPainted(false);
             setBorder(new EmptyBorder(10, 16, 10, 16));
@@ -1142,7 +1917,7 @@ public class JVentana extends JFrame {
             }
             g2.fillRoundRect(0, 0, getWidth(), getHeight(), 14, 14);
             g2.dispose();
-            super.paintComponent(g);
+            super.paintComponent(g); // pinta el texto encima
         }
     }
 

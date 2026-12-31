@@ -1,3 +1,6 @@
+// Pipeline de la rama develop.
+// Se lanza cuando hay cambios en develop: descarga el codigo, compila y pasa los tests.
+
 def ejecutar(String comando) {
     if (isUnix()) {
         sh comando
@@ -13,7 +16,15 @@ pipeline {
         maven 'Maven'
     }
 
+    environment {
+        // Contraseña de la base de datos guardada en Jenkins como credencial "Secret text"
+        DB_PASSWORD = credentials('parknow-db-password')
+        // Los tests usan siempre la base de datos de develop
+        DB_URL = 'jdbc:postgresql://ec2-13-63-118-139.eu-north-1.compute.amazonaws.com:5432/postgres'
+    }
+
     triggers {
+        // Mira cada 5 minutos si hay commits nuevos en develop
         pollSCM('H/5 * * * *')
     }
 

@@ -3,13 +3,13 @@ package icai.dtc.isw.controler;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-import icai.dtc.isw.dao.PlazasSERDAO;
-import icai.dtc.isw.domain.PlazaSER;
-
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
+// Solo probamos los casos en los que registrar devuelve un error
+// ANTES de llamar a la base de datos, así estos tests no la usan.
 class CustomerControlerTest {
+
     private CustomerControler controler;
 
     @BeforeEach
@@ -17,12 +17,14 @@ class CustomerControlerTest {
         controler = new CustomerControler();
     }
 
+    // Comprueba que un nombre vacío da error
     @Test
     void testRegistrarNombreVacio() {
         String error = controler.registrar("", "ana@gmail.com", "Password123");
         assertNotNull(error);
     }
 
+    // Comprueba que un nombre de más de 50 caracteres da error
     @Test
     void testRegistrarNombreDemasiadoLargo() {
         String nombreLargo = "a".repeat(51);
@@ -30,52 +32,56 @@ class CustomerControlerTest {
         assertNotNull(error);
     }
 
+    // Comprueba que un correo sin "@" da error
     @Test
     void testRegistrarEmailSinArroba() {
         String error = controler.registrar("Ana", "anagmail.com", "Password123");
         assertNotNull(error);
     }
 
+    // Comprueba que un correo sin "." da error
     @Test
     void testRegistrarEmailSinPunto() {
         String error = controler.registrar("Ana", "ana@gmailcom", "Password123");
         assertNotNull(error);
     }
 
+    // Comprueba que una contraseña de menos de 8 caracteres da error
     @Test
     void testRegistrarPasswordCorta() {
         String error = controler.registrar("Ana", "ana@gmail.com", "abc123");
         assertNotNull(error);
     }
 
+    // ---------- Recuperar contraseña ----------
+
+    // Comprueba que el código generado tiene siempre 6 cifras (lo probamos varias veces porque es aleatorio)
     @Test
-    void testAparcarEnPlazaSER() {
-        PlazaSER plaza = new PlazasSERDAO().getPlazas().get(0);
-        String error = controler.validarUbicacionAparcar(plaza.getLatitud(), plaza.getLongitud());
-        assertNull(error);
+    void testGenerarCodigoTieneSeisCifras() {
+        for (int i = 0; i < 100; i++) {
+            String codigo = controler.generarCodigo();
+            assertTrue(codigo.matches("\\d{6}"), "Código no válido: " + codigo);
+        }
     }
 
+    // Comprueba que pedir el código sin escribir el correo da error
     @Test
-    void testAparcarEnRetiroNoPermitido() {
-        String error = controler.validarUbicacionAparcar(40.4150, -3.6840);
+    void testRecuperarContrasenaEmailVacio() {
+        String error = controler.recuperarContrasena("  ");
         assertNotNull(error);
     }
 
+    // Comprueba que un código que no tiene 6 cifras da error
     @Test
-    void testAparcarEnRetiroInteriorNoPermitido() {
-        String error = controler.validarUbicacionAparcar(40.41702, -3.68222);
+    void testCambiarContrasenaCodigoNoValido() {
+        String error = controler.cambiarContrasena("ana@gmail.com", "12ab", "Password123");
         assertNotNull(error);
     }
 
+    // Comprueba que una contraseña nueva de menos de 8 caracteres da error
     @Test
-    void testAparcarEnFuenteDeSolNoPermitido() {
-        String error = controler.validarUbicacionAparcar(40.41692, -3.70348);
-        assertNotNull(error);
-    }
-
-    @Test
-    void testAparcarEnCasaDeCampoNoPermitido() {
-        String error = controler.validarUbicacionAparcar(40.4180, -3.7550);
+    void testCambiarContrasenaPasswordCorta() {
+        String error = controler.cambiarContrasena("ana@gmail.com", "123456", "abc123");
         assertNotNull(error);
     }
 }
