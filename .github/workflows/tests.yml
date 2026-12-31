@@ -1,14 +1,34 @@
-name: Ejecutar tests con Maven
+name: Tests y publicación
 
 on:
   push:
-    branches: [ "develop", "production", "main" ]
+    branches: [ "develop", "production" ]
   pull_request:
-    branches: [ "develop", "production", "main" ]
+    branches: [ "develop", "production" ]
 
 jobs:
   test:
     runs-on: ubuntu-latest
+
+    # Base de datos temporal: los tests no tocan ni develop ni production
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_DB: parknow
+          POSTGRES_PASSWORD: parknow
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      DB_URL: jdbc:postgresql://localhost:5432/parknow
+      DB_USER: postgres
+      DB_PASSWORD: parknow
 
     steps:
       - name: Descargar repositorio
@@ -21,5 +41,41 @@ jobs:
           distribution: 'corretto'
           cache: maven
 
+      - name: Crear las tablas
+        run: psql -h localhost -U postgres -d parknow -v ON_ERROR_STOP=1 -f db/esquema.sql
+        env:
+          PGPASSWORD: parknow
+
       - name: Ejecutar tests
-        run: mvn test
+        run: mvn -B test
+
+  publicar:
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/production'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Descargar repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar Java
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'corretto'
+          cache: maven
+
+      - name: Generar los .jar
+        run: mvn -B package -DskipTests
+
+      - name: Publicar la versión
+        run: >-
+          gh release create "v1.${{ github.run_number }}"
+          target/server_isw.jar target/client_isw.jar
+          --target production
+          --title "ParkNow 1.${{ github.run_number }}"
+          --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}

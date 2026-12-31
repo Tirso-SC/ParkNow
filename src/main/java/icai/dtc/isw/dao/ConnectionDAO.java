@@ -16,6 +16,11 @@ public class ConnectionDAO {
 		String url = PropertiesISW.getInstance().getProperty("ddbb.connection");
         String user = PropertiesISW.getInstance().getProperty("ddbb.user");
         String password = PropertiesISW.getInstance().getProperty("ddbb.password");
+        // La contraseña ya no va en properties.xml: el servidor la recibe por la variable de entorno DB_PASSWORD
+        if (password == null || password.isBlank()) {
+            throw new IllegalStateException(
+                    "Falta la contraseña de la base de datos: define la variable de entorno DB_PASSWORD");
+        }
 	    try {
 	    	con = DriverManager.getConnection(url, user, password);
 	    }catch (SQLException ex) {
