@@ -30,14 +30,14 @@ public class CustomerDAO {
     public Customer getCliente(int id) {
         Connection con = ConnectionDAO.getInstance().getConnection();
         Customer cu = null;
-        String consulta = "SELECT id, nombre FROM public.usuarios WHERE id = ?";
+        String consulta = "SELECT id, nombre, puntos, nivel FROM public.usuarios WHERE id = ?";
 
         try (PreparedStatement pst = con.prepareStatement(consulta)) {
             pst.setInt(1, id);
 
             try (ResultSet rs = pst.executeQuery()) {
                 if (rs.next()) {
-                    cu = new Customer(rs.getString("id"), rs.getString("nombre"));
+                    cu = leerConPuntos(rs);
                 }
             }
 
@@ -372,6 +372,37 @@ public class CustomerDAO {
         } catch (SQLException ex) {
             throw new IllegalStateException("No se pudieron sumar los puntos al usuario " + idUsuario, ex);
         }
+    }
+
+    /**
+     * Devuelve los usuarios con más puntos. No incluye su correo.
+     *
+     * @param limite número máximo de usuarios
+     * @return usuarios de más a menos puntos; los empates, por orden alfabético
+     */
+    public ArrayList<Customer> getRanking(int limite) {
+        Connection con = ConnectionDAO.getInstance().getConnection();
+        String consulta = "SELECT id, nombre, puntos, nivel FROM public.usuarios " +
+                "ORDER BY puntos DESC, nombre LIMIT ?";
+        ArrayList<Customer> ranking = new ArrayList<>();
+
+        try (PreparedStatement pst = con.prepareStatement(consulta)) {
+            pst.setInt(1, limite);
+
+            try (ResultSet rs = pst.executeQuery()) {
+                while (rs.next()) {
+                    ranking.add(leerConPuntos(rs));
+                }
+            }
+        } catch (SQLException ex) {
+            throw new IllegalStateException("No se pudo consultar el ranking", ex);
+        }
+        return ranking;
+    }
+
+    private Customer leerConPuntos(ResultSet rs) throws SQLException {
+        return new Customer(rs.getString("id"), rs.getString("nombre"),
+                rs.getInt("puntos"), NivelUsuario.valueOf(rs.getString("nivel")));
     }
 
     public static void main(String[] args) {

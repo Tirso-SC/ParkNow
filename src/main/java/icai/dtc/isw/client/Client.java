@@ -94,6 +94,7 @@ public class Client {
 			case "/notificarEstadoResponse":
 			case "/getAvisosRecientesResponse":
 			case "/getPlazasLibresResponse":
+			case "/getRankingResponse":
 			case "/crearAlertaResponse":
 			case "/desactivarAlertaResponse":
 			case "/getAvisosPendientesResponse":
