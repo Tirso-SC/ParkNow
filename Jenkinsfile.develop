@@ -19,6 +19,8 @@ pipeline {
     environment {
         // Contraseña de la base de datos guardada en Jenkins como credencial "Secret text"
         DB_PASSWORD = credentials('parknow-db-password')
+        // Los tests usan siempre la base de datos de develop
+        DB_URL = 'jdbc:postgresql://ec2-13-63-118-139.eu-north-1.compute.amazonaws.com:5432/postgres'
     }
 
     triggers {
