@@ -146,7 +146,11 @@ public class CustomerDAO {
         return cu;
     }
 
-    // Insertar en la tabla aparcamientos
+    // Código de PostgreSQL cuando un INSERT incumple un índice único
+    private static final String VALOR_DUPLICADO = "23505";
+
+    // Guarda un aparcamiento nuevo. Devuelve false si el usuario ya tenía otro activo:
+    // la base de datos solo admite uno por usuario
     public boolean aparcarCoche(int idUsuario, double latitud, double longitud) {
         Connection con = ConnectionDAO.getInstance().getConnection();
         String sql = "INSERT INTO public.aparcamientos (id_usuario, latitud, longitud) VALUES (?, ?, ?)";
@@ -156,8 +160,10 @@ public class CustomerDAO {
             pst.setDouble(3, longitud);
             return pst.executeUpdate() > 0;
         } catch (SQLException ex) {
-            ex.printStackTrace();
-            return false;
+            if (VALOR_DUPLICADO.equals(ex.getSQLState())) {
+                return false;
+            }
+            throw new IllegalStateException("No se pudo guardar el aparcamiento del usuario " + idUsuario, ex);
         }
     }
 

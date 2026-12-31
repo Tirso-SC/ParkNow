@@ -138,23 +138,12 @@ public class SocketServer extends Thread {
                         break;
     
                     case "/aparcar":
-                        int idAparcar = (int) session.get("idUsuario");
-                        double lat = (double) session.get("latitud");
-                        double lon = (double) session.get("longitud");
-                        customerControler = new CustomerControler();
-
-                        // Antes de aparcar comprobamos que el punto está en una calle.
-                        // Se hace aquí, en el servidor, para que no se pueda saltar desde el cliente
-                        String errorUbicacion = customerControler.validarUbicacionAparcar(lat, lon);
-                        boolean okAparcar = false;
-                        if (errorUbicacion == null) {
-                            okAparcar = customerControler.aparcar(idAparcar, lat, lon);
-                        } else {
-                            session.put("error", errorUbicacion);
-                        }
+                        String errorAparcar = aparcamientoControler.aparcar((int) session.get("idUsuario"),
+                                (double) session.get("latitud"), (double) session.get("longitud"));
 
                         mensajeOut.setContext("/aparcarResponse");
-                        session.put("exito", okAparcar);
+                        session.put("exito", errorAparcar == null);
+                        session.put("error", errorAparcar);
                         mensajeOut.setSession(session);
                         objectOutputStream.writeObject(mensajeOut);
                         break;

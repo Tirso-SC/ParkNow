@@ -17,7 +17,7 @@ import icai.dtc.isw.domain.PlazaLibre;
 import icai.dtc.isw.util.Distancia;
 
 /**
- * Termina los aparcamientos y busca las plazas que se han liberado cerca de un punto.
+ * Registra y termina los aparcamientos y busca las plazas que se han liberado cerca de un punto.
  */
 public class AparcamientoControler {
 
@@ -27,6 +27,10 @@ public class AparcamientoControler {
     /** Dos coches a menos de esta distancia están en la misma plaza (el largo de un coche). */
     public static final double DISTANCIA_MISMO_COCHE_METROS = 5;
 
+    private static final String YA_APARCADO =
+            "Ya tienes un coche aparcado. Pulsa antes \"Ya me he marchado\".";
+
+    ValidadorUbicacion validador = new ValidadorCalleSER();
     AparcamientoDAO aparcamientoDAO = new AparcamientoDAO();
     CustomerDAO customerDAO = new CustomerDAO();
     NotificacionDAO notificacionDAO = new NotificacionDAO();
@@ -40,6 +44,30 @@ public class AparcamientoControler {
      */
     public AparcamientoControler(PublicadorPlazas publicador) {
         this.publicador = publicador;
+    }
+
+    /**
+     * Registra dónde ha aparcado un conductor. Antes de guardar comprueba que no tiene otro
+     * aparcamiento activo, que la ubicación es apta y que la plaza está disponible.
+     * Es synchronized para que dos conductores no puedan ocupar a la vez la misma plaza.
+     *
+     * @param idUsuario id del conductor
+     * @param lat latitud del punto, en grados
+     * @param lon longitud del punto, en grados
+     * @return null si se ha registrado, o el motivo por el que no se puede aparcar
+     */
+    public synchronized String aparcar(int idUsuario, double lat, double lon) {
+        if (!customerDAO.getAparcamientoActivo(idUsuario).isEmpty()) {
+            return YA_APARCADO;
+        }
+        String errorUbicacion = validador.validar(lat, lon);
+        if (errorUbicacion != null) {
+            return errorUbicacion;
+        }
+        if (hayCocheCerca(lat, lon, customerDAO.getCochesAparcadosAhora())) {
+            return "Ya hay un coche registrado en ese punto. Elige otro punto.";
+        }
+        return customerDAO.aparcarCoche(idUsuario, lat, lon) ? null : YA_APARCADO;
     }
 
     /**
@@ -120,10 +148,8 @@ public class AparcamientoControler {
                 return;
             }
         }
-        for (double[] coche : coches) {
-            if (Distancia.distanciaMetros(latPlaza, lonPlaza, coche[0], coche[1]) < DISTANCIA_MISMO_COCHE_METROS) {
-                return;
-            }
+        if (hayCocheCerca(latPlaza, lonPlaza, coches)) {
+            return;
         }
         for (NotificacionEstado aviso : avisos) {
             if (esValidado(aviso, EstadoPlaza.OCUPADA) && aviso.getFecha().isAfter(fecha)
@@ -134,6 +160,15 @@ public class AparcamientoControler {
         }
         int minutos = (int) Math.max(0, Duration.between(fecha, ahora).toMinutes());
         libres.add(new PlazaLibre(latPlaza, lonPlaza, (int) Math.round(distancia), minutos));
+    }
+
+    private boolean hayCocheCerca(double lat, double lon, List<double[]> coches) {
+        for (double[] coche : coches) {
+            if (Distancia.distanciaMetros(lat, lon, coche[0], coche[1]) < DISTANCIA_MISMO_COCHE_METROS) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private boolean esValidado(NotificacionEstado aviso, EstadoPlaza estado) {

@@ -835,9 +835,17 @@ public class JVentana extends JFrame {
     }
 
     private void aparcarEnUbicacionSeleccionada() {
+        if (!hayPuntoElegido()) {
+            mostrarAviso(TipoAviso.AVISO, "Elige un punto", "Pulsa en el mapa dónde has aparcado.");
+            return;
+        }
         try {
             double lat = Double.parseDouble(txtLatitud.getText().trim());
             double lon = Double.parseDouble(txtLongitud.getText().trim());
+            if (!confirmarAparcamiento(lat, lon)) {
+                return;
+            }
+
             int idUser = Integer.parseInt(usuarioActual.getId());
             HashMap<String, Object> session = new HashMap<>();
             session.put("idUsuario", idUser);
@@ -847,20 +855,54 @@ public class JVentana extends JFrame {
             if ((boolean) session.get("exito")) {
                 horaAparcado = LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm"));
                 estaAparcado = true;
-                mapaMadrid.setMyCar(lat, lon);
                 actualizarEstadoVisual();
                 cargarAparcamientosEnMapa();
-            } else if (session.get("error") != null) {
-                // El servidor explica por qué no se puede aparcar (por ejemplo, el punto no está en una calle)
-                mostrarAviso(TipoAviso.AVISO, "No puedes aparcar aquí", (String) session.get("error"));
             } else {
-                mostrarAviso(TipoAviso.ERROR, "Algo ha ido mal", "No se ha podido registrar el aparcamiento.");
+                mostrarAviso(TipoAviso.AVISO, "No puedes aparcar aquí", (String) session.get("error"));
             }
         } catch (NumberFormatException ex) {
             mostrarAviso(TipoAviso.AVISO, "Coordenadas no válidas", "Introduce coordenadas numéricas válidas.");
         } catch (Exception ex) {
             mostrarError(ex);
         }
+    }
+
+    // Marca el punto en el mapa y pregunta si es el correcto. Devuelve false si se cancela
+    private boolean confirmarAparcamiento(double lat, double lon) {
+        mapaMadrid.setMyCar(lat, lon);
+        if (!mapaMadrid.seVe(lat, lon)) {
+            mapaMadrid.centrarEn(lat, lon);
+        }
+
+        PanelRedondeado caja = new PanelRedondeado(Color.WHITE, 26);
+        JDialog dialogo = crearDialogo(caja, "¿Has aparcado aquí?");
+        JLabel lblPunto = new JLabel(String.format(Locale.US, "Punto marcado: %.5f, %.5f", lat, lon));
+        lblPunto.setFont(new Font(FUENTE, Font.PLAIN, 13));
+        lblPunto.setForeground(TEXTO_SUAVE);
+        lblPunto.setAlignmentX(Component.LEFT_ALIGNMENT);
+        caja.add(lblPunto);
+        caja.add(Box.createVerticalStrut(18));
+
+        boolean[] confirmado = {false};
+        JButton btnCancelar = crearBoton("Cancelar", false);
+        JButton btnConfirmar = crearBoton("Confirmar", true);
+        btnCancelar.addActionListener(e -> dialogo.dispose());
+        btnConfirmar.addActionListener(e -> {
+            confirmado[0] = true;
+            dialogo.dispose();
+        });
+        JPanel botones = new JPanel(new GridLayout(1, 2, 8, 0));
+        botones.setOpaque(false);
+        botones.setAlignmentX(Component.LEFT_ALIGNMENT);
+        botones.add(btnCancelar);
+        botones.add(btnConfirmar);
+        caja.add(botones);
+
+        dialogo.getRootPane().setDefaultButton(btnConfirmar);
+        dialogo.pack();
+        dialogo.setLocationRelativeTo(btnAparcar); // para no tapar el punto en el mapa
+        dialogo.setVisible(true);
+        return confirmado[0];
     }
 
     // Muestra el motivo del fallo: o no hay conexión con el servidor, o el servidor ha tenido un error
@@ -1524,6 +1566,10 @@ public class JVentana extends JFrame {
             centroLatitud = latitud;
             centroLongitud = longitud;
             repaint();
+        }
+
+        private boolean seVe(double latitud, double longitud) {
+            return contains(xDesdeLongitud(longitud), yDesdeLatitud(latitud));
         }
 
         private void setMyCar(Double latitude, Double longitude) {
