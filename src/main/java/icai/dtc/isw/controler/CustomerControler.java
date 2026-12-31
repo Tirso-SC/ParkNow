@@ -130,6 +130,30 @@ public class CustomerControler {
         return String.format("%06d", random.nextInt(1000000));
     }
 
+    // ---------- Puntos y ranking ----------
+
+    /** Conductores que se enseñan en el ranking. */
+    public static final int TAMANO_RANKING = 10;
+
+    /**
+     * Devuelve un conductor con sus puntos y su nivel.
+     *
+     * @param idUsuario id del conductor
+     * @return conductor, o null si no existe
+     */
+    public Customer consultarPuntos(int idUsuario) {
+        return customerDAO.getCliente(idUsuario);
+    }
+
+    /**
+     * Devuelve los conductores con más puntos.
+     *
+     * @return como mucho {@link #TAMANO_RANKING} conductores, de más a menos puntos
+     */
+    public ArrayList<Customer> getRanking() {
+        return customerDAO.getRanking(TAMANO_RANKING);
+    }
+
     public Map<String, Object> getAparcamientoActivo(int idUsuario) {
         return customerDAO.getAparcamientoActivo(idUsuario);
     }

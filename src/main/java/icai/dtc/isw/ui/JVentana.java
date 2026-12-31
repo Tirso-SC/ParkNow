@@ -36,20 +36,20 @@ import javax.imageio.ImageIO;
 public class JVentana extends JFrame {
 
     // Colores al estilo Apple: si se cambia uno aquí, cambia en todas las pantallas
-    private static final Color AZUL = new Color(0, 113, 227);
+    static final Color AZUL = new Color(0, 113, 227);
     private static final Color AZUL_OSCURO = new Color(0, 94, 190);
-    private static final Color FONDO = new Color(245, 245, 247);
+    static final Color FONDO = new Color(245, 245, 247);
     private static final Color GRIS_BOTON = new Color(232, 232, 237);
     private static final Color GRIS_BOTON_OSCURO = new Color(218, 218, 224);
-    private static final Color TEXTO = new Color(29, 29, 31);
-    private static final Color TEXTO_SUAVE = new Color(134, 134, 139);
+    static final Color TEXTO = new Color(29, 29, 31);
+    static final Color TEXTO_SUAVE = new Color(134, 134, 139);
     private static final Color DESACTIVADO = new Color(238, 238, 240);
     private static final Color VERDE = new Color(52, 199, 89);
     private static final Color NARANJA = new Color(255, 149, 0);
     private static final Color ROJO = new Color(255, 59, 48);
 
     // Fuente parecida a la de Apple: se usa la primera que esté instalada en el ordenador
-    private static final String FUENTE = elegirFuente();
+    static final String FUENTE = elegirFuente();
 
     private static String elegirFuente() {
         List<String> instaladas = Arrays.asList(
@@ -617,25 +617,25 @@ public class JVentana extends JFrame {
 
         // Botón para avisar de si la plaza del punto seleccionado está libre u ocupada
         JButton btnAvisarEstado = crearBoton("Avisar del estado", false);
-        btnAvisarEstado.setAlignmentX(Component.LEFT_ALIGNMENT);
-        btnAvisarEstado.setMaximumSize(new Dimension(Integer.MAX_VALUE, 42));
-        lateral.add(Box.createVerticalStrut(8));
-        lateral.add(btnAvisarEstado);
         btnAvisarEstado.addActionListener(e -> avisarDelEstado());
+        JButton btnRanking = crearBoton("Ranking y puntos", false);
+        btnRanking.addActionListener(e -> verRanking());
 
         // Botones para crear una alerta en el punto seleccionado y para ver los avisos recibidos
         JButton btnCrearAlerta = crearBoton("Crear alerta", false);
         btnAvisos = crearBoton("Avisos", false);
         btnCrearAlerta.addActionListener(e -> crearAlerta());
         btnAvisos.addActionListener(e -> verAvisos());
-        JPanel filaAlertas = new JPanel(new GridLayout(1, 2, 8, 0));
-        filaAlertas.setOpaque(false);
-        filaAlertas.setAlignmentX(Component.LEFT_ALIGNMENT);
-        filaAlertas.setMaximumSize(new Dimension(Integer.MAX_VALUE, 42));
-        filaAlertas.add(btnCrearAlerta);
-        filaAlertas.add(btnAvisos);
+        JPanel accesos = new JPanel(new GridLayout(2, 2, 8, 8));
+        accesos.setOpaque(false);
+        accesos.setAlignmentX(Component.LEFT_ALIGNMENT);
+        accesos.setMaximumSize(new Dimension(Integer.MAX_VALUE, 82));
+        accesos.add(btnAvisarEstado);
+        accesos.add(btnRanking);
+        accesos.add(btnCrearAlerta);
+        accesos.add(btnAvisos);
         lateral.add(Box.createVerticalStrut(8));
-        lateral.add(filaAlertas);
+        lateral.add(accesos);
         notificador = new NotificadorEscritorio(mapaMadrid.iconoLibre, this::abrirAvisosDesdeNotificacion,
                 this::actualizarBotonAvisos);
         lateral.add(Box.createVerticalStrut(12));
@@ -662,7 +662,7 @@ public class JVentana extends JFrame {
         PanelRedondeado tarjetaLateral = new PanelRedondeado(Color.WHITE, 24);
         tarjetaLateral.setLayout(new BorderLayout());
         tarjetaLateral.setBorder(new EmptyBorder(22, 18, 20, 6));
-        tarjetaLateral.setPreferredSize(new Dimension(300, 0));
+        tarjetaLateral.setPreferredSize(new Dimension(340, 0));
         tarjetaLateral.add(scrollLateral, BorderLayout.CENTER);
         pnl.add(tarjetaLateral, BorderLayout.EAST);
 
@@ -1084,6 +1084,28 @@ public class JVentana extends JFrame {
         dialogo.setLocationRelativeTo(this);
         dialogo.setVisible(true); // al ser modal, el programa espera aquí hasta que se cierra
         return elegido[0];
+    }
+
+    // Pide los puntos del conductor y el ranking al servidor y los enseña
+    @SuppressWarnings("unchecked")
+    private void verRanking() {
+        try {
+            HashMap<String, Object> session = new HashMap<>();
+            session.put("idUsuario", Integer.parseInt(usuarioActual.getId()));
+            session = new Client().sentMessage("/getRanking", session);
+
+            PanelRedondeado caja = new PanelRedondeado(Color.WHITE, 26);
+            JDialog dialogo = crearDialogo(caja, "Ranking y mis puntos");
+            caja.add(new PanelRanking((Customer) session.get("conductor"), (List<Customer>) session.get("ranking")));
+            caja.add(Box.createVerticalStrut(14));
+            JButton btnVolver = crearBoton("Volver", true);
+            btnVolver.addActionListener(e -> dialogo.dispose());
+            anadirBotonAncho(caja, btnVolver);
+            dialogo.getRootPane().setDefaultButton(btnVolver);
+            mostrarDialogo(dialogo);
+        } catch (Exception ex) {
+            mostrarError(ex);
+        }
     }
 
     // ---------------------------------------------------------------
@@ -1818,11 +1840,11 @@ public class JVentana extends JFrame {
     }
 
     // Panel con las esquinas redondeadas: se usa para las tarjetas, las cajas de texto y los iconos
-    private static class PanelRedondeado extends JPanel {
+    static class PanelRedondeado extends JPanel {
         private final int radio;
         private Color colorBorde; // null = sin borde
 
-        private PanelRedondeado(Color fondo, int radio) {
+        PanelRedondeado(Color fondo, int radio) {
             this.radio = radio;
             setBackground(fondo);
             setOpaque(false); // el fondo lo pintamos nosotros, redondeado

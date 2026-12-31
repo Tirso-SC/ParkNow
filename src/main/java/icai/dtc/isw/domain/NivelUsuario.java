@@ -6,18 +6,20 @@ package icai.dtc.isw.domain;
 public enum NivelUsuario {
     // Tienen que estar ordenados de menos a más puntos
     /** Nivel inicial, desde 0 puntos. */
-    NOVATO(0, "🚗"),
+    NOVATO("Novato", 0, "🚗"),
     /** Desde 50 puntos. */
-    COLABORADOR(50, "🅿️"),
+    COLABORADOR("Colaborador", 50, "🅿️"),
     /** Desde 200 puntos. */
-    EXPERTO(200, "⭐"),
+    EXPERTO("Experto", 200, "⭐"),
     /** Desde 500 puntos. */
-    LEYENDA(500, "🏆");
+    LEYENDA("Leyenda", 500, "🏆");
 
+    private final String nombre;
     private final int puntosMinimos;
     private final String emoticono;
 
-    NivelUsuario(int puntosMinimos, String emoticono) {
+    NivelUsuario(String nombre, int puntosMinimos, String emoticono) {
+        this.nombre = nombre;
         this.puntosMinimos = puntosMinimos;
         this.emoticono = emoticono;
     }
@@ -36,6 +38,15 @@ public enum NivelUsuario {
             }
         }
         return nivel;
+    }
+
+    /**
+     * Devuelve el nombre del nivel tal como se enseña al usuario.
+     *
+     * @return por ejemplo "Colaborador"
+     */
+    public String getNombre() {
+        return nombre;
     }
 
     /**

@@ -233,6 +233,15 @@ public class SocketServer extends Thread {
                         objectOutputStream.writeObject(mensajeOut);
                         break;
 
+                    case "/getRanking":
+                        customerControler = new CustomerControler();
+                        mensajeOut.setContext("/getRankingResponse");
+                        session.put("conductor", customerControler.consultarPuntos((int) session.get("idUsuario")));
+                        session.put("ranking", customerControler.getRanking());
+                        mensajeOut.setSession(session);
+                        objectOutputStream.writeObject(mensajeOut);
+                        break;
+
                     case "/crearAlerta":
                         mensajeOut.setContext("/crearAlertaResponse");
                         try {
